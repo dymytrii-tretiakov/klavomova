@@ -68,7 +68,7 @@ public struct ResourceDashboardView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(12)
-            .background(KlavomovaStyle.groupFill, in: .rect(cornerRadius: 14))
+            .background(LayoutFlipStyle.groupFill, in: .rect(cornerRadius: 14))
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selected)
 
             VStack(alignment: .leading, spacing: 6) {
@@ -122,7 +122,7 @@ public struct ResourceDashboardView: View {
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity)
             .background(
-                active ? AnyShapeStyle(indicator.color.opacity(0.16)) : AnyShapeStyle(KlavomovaStyle.groupFill),
+                active ? AnyShapeStyle(indicator.color.opacity(0.16)) : AnyShapeStyle(LayoutFlipStyle.groupFill),
                 in: .rect(cornerRadius: 14)
             )
             .overlay {

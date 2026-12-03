@@ -60,14 +60,14 @@ public struct LayoutKeyboardSettingsView: View {
             .onChange(of: selected) { _, control in proxy.scrollTo(control, anchor: nil) }
         }
         .frame(minWidth: 420, minHeight: 420)
-        .tint(KlavomovaStyle.accent)
+        .tint(LayoutFlipStyle.accent)
     }
 
     private var hero: some View {
         HStack(spacing: 14) {
             BrandGlyph(size: 52)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Klavomova")
+                Text("LayoutFlip")
                     .font(.title2.weight(.bold))
                     .accessibilityAddTraits(.isHeader)
                 Text("Fixes text typed in the wrong keyboard layout.")
@@ -98,7 +98,7 @@ public struct LayoutKeyboardSettingsView: View {
             rowDivider
             control(.refreshAccess) {
                 Label("Refresh permissions", systemImage: "arrow.clockwise")
-                    .foregroundStyle(KlavomovaStyle.accent)
+                    .foregroundStyle(LayoutFlipStyle.accent)
             }
         }
     }
@@ -124,7 +124,7 @@ public struct LayoutKeyboardSettingsView: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 9)
                         .frame(height: 22)
-                        .background(KlavomovaStyle.accent, in: .capsule)
+                        .background(LayoutFlipStyle.accent, in: .capsule)
                 } else {
                     Keycap(title: shortcut)
                 }
@@ -156,7 +156,7 @@ public struct LayoutKeyboardSettingsView: View {
             }
             control(.addApplicationProfile) {
                 Label("Add Application…", systemImage: "plus")
-                    .foregroundStyle(KlavomovaStyle.accent)
+                    .foregroundStyle(LayoutFlipStyle.accent)
             }
         }
     }
@@ -165,7 +165,7 @@ public struct LayoutKeyboardSettingsView: View {
         group("Layout exceptions") {
             control(.importExceptions) {
                 Label("Import Terms…", systemImage: "square.and.arrow.down")
-                    .foregroundStyle(KlavomovaStyle.accent)
+                    .foregroundStyle(LayoutFlipStyle.accent)
             }
             if let importMessage {
                 note(Text(verbatim: importMessage), tint: .secondary)
@@ -215,10 +215,10 @@ public struct LayoutKeyboardSettingsView: View {
                 .padding(.horizontal, 12)
             VStack(spacing: 0, content: content)
                 .padding(4)
-                .background(KlavomovaStyle.groupFill, in: .rect(cornerRadius: KlavomovaStyle.groupRadius + 2))
+                .background(LayoutFlipStyle.groupFill, in: .rect(cornerRadius: LayoutFlipStyle.groupRadius + 2))
                 .overlay {
-                    RoundedRectangle(cornerRadius: KlavomovaStyle.groupRadius + 2, style: .continuous)
-                        .strokeBorder(KlavomovaStyle.hairline, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: LayoutFlipStyle.groupRadius + 2, style: .continuous)
+                        .strokeBorder(LayoutFlipStyle.hairline, lineWidth: 1)
                         .allowsHitTesting(false)
                 }
             if let footer {
@@ -232,7 +232,7 @@ public struct LayoutKeyboardSettingsView: View {
 
     private var rowDivider: some View {
         Rectangle()
-            .fill(KlavomovaStyle.hairline)
+            .fill(LayoutFlipStyle.hairline)
             .frame(height: 1)
             .padding(.horizontal, 8)
     }
@@ -283,7 +283,7 @@ public struct LayoutKeyboardSettingsView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10)
                     .frame(height: 24)
-                    .background(KlavomovaStyle.accent, in: .capsule)
+                    .background(LayoutFlipStyle.accent, in: .capsule)
             }
         }
     }
@@ -352,9 +352,9 @@ private struct SettingsRowStyle: ButtonStyle {
             configuration.label
                 .background(
                     Color.primary.opacity(configuration.isPressed ? 0.12 : isHovered ? 0.06 : 0),
-                    in: .rect(cornerRadius: KlavomovaStyle.rowRadius)
+                    in: .rect(cornerRadius: LayoutFlipStyle.rowRadius)
                 )
-                .contentShape(.rect(cornerRadius: KlavomovaStyle.rowRadius))
+                .contentShape(.rect(cornerRadius: LayoutFlipStyle.rowRadius))
                 .onHover { isHovered = $0 }
         }
     }

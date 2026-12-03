@@ -42,7 +42,7 @@ public struct LayoutSuggestionView: View {
         .accessibilityLabel(Text("Actions for suggestion: \(candidate.alternate)"))
         .glassEffect(.regular.interactive(), in: .capsule)
         .frame(maxWidth: 300)
-        .padding(KlavomovaStyle.glassMargin)
+        .padding(LayoutFlipStyle.glassMargin)
         .scaleEffect(isShown || reduceMotion ? 1 : 0.86, anchor: .bottom)
         .opacity(isShown ? 1 : 0)
         .onAppear {
@@ -78,7 +78,7 @@ public struct LayoutKeyboardMenuView: View {
             ForEach(Array(menu.actions.enumerated()), id: \.element) { index, action in
                 if index > 0, group(of: action) != group(of: menu.actions[index - 1]) {
                     Rectangle()
-                        .fill(KlavomovaStyle.hairline)
+                        .fill(LayoutFlipStyle.hairline)
                         .frame(height: 1)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
@@ -88,7 +88,7 @@ public struct LayoutKeyboardMenuView: View {
         }
         .padding(5)
         .frame(width: 252)
-        .glassEffect(.regular, in: .rect(cornerRadius: KlavomovaStyle.menuRadius))
+        .glassEffect(.regular, in: .rect(cornerRadius: LayoutFlipStyle.menuRadius))
     }
 
     @ViewBuilder private var header: some View {
@@ -109,7 +109,7 @@ public struct LayoutKeyboardMenuView: View {
             .padding(.top, 5)
             .padding(.bottom, 6)
         } else {
-            Text("Klavomova")
+            Text("LayoutFlip")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .accessibilityAddTraits(.isHeader)
@@ -142,8 +142,8 @@ public struct LayoutKeyboardMenuView: View {
             .padding(.horizontal, 8)
             .frame(height: 28)
             .foregroundStyle(selected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-            .background(selected ? AnyShapeStyle(KlavomovaStyle.accent) : AnyShapeStyle(.clear),
-                        in: .rect(cornerRadius: KlavomovaStyle.menuRadius - 5))
+            .background(selected ? AnyShapeStyle(LayoutFlipStyle.accent) : AnyShapeStyle(.clear),
+                        in: .rect(cornerRadius: LayoutFlipStyle.menuRadius - 5))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

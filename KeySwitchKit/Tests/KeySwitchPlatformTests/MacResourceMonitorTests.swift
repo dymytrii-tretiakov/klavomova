@@ -6,7 +6,7 @@ import Testing
 @MainActor
 @Test(arguments: Array(0..<8))
 func resourcePreferencesRestoreEachIndicatorIndependently(mask: Int) throws {
-    let suite = "KlavomovaTests.ResourceIndicators.\(UUID().uuidString)"
+    let suite = "LayoutFlipTests.ResourceIndicators.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     let monitor = MacResourceMonitor(defaults: defaults)

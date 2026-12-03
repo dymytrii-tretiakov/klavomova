@@ -15,7 +15,7 @@ public struct InputAccessView: View {
         VStack(alignment: .leading, spacing: 18) {
             Label {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Klavomova")
+                    Text("LayoutFlip")
                         .font(.title2.weight(.semibold))
                     Text(access.isReady ? "Input permissions granted" : "Set up input permissions")
                         .font(.subheadline)

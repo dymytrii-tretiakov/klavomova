@@ -8,24 +8,24 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 @main
-enum KlavomovaApp {
+enum LayoutFlipApp {
     @MainActor
     static func main() {
         let app = NSApplication.shared
-        let delegate = KlavomovaAppDelegate()
+        let delegate = LayoutFlipAppDelegate()
         app.delegate = delegate
         withExtendedLifetime(delegate) { app.run() }
     }
 }
 
 @MainActor
-private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+private final class LayoutFlipAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let inputAccess = MacInputAccess()
     private let exceptions = MacLayoutExceptions()
     private let profiles = MacLayoutApplicationProfiles()
     private let preferences = MacLayoutKeyboardPreferences()
     private let seasonal = MacSeasonalPreferences(
-        allowsPreview: KlavomovaAppDelegate.allowsSeasonPreview, now: KlavomovaAppDelegate.seasonalDate
+        allowsPreview: LayoutFlipAppDelegate.allowsSeasonPreview, now: LayoutFlipAppDelegate.seasonalDate
     )
     private var sourceObserver: NSObjectProtocol?
     private var seasonObservers: [NSObjectProtocol] = []
@@ -126,7 +126,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
 
     private nonisolated static func seasonalDate() -> Date {
         #if DEBUG
-        if let preview = UserDefaults.standard.string(forKey: "KlavomovaSeasonPreview") {
+        if let preview = UserDefaults.standard.string(forKey: "LayoutFlipSeasonPreview") {
             let formatter = DateFormatter()
             formatter.locale = Locale(identifier: "en_US_POSIX")
             formatter.calendar = Calendar(identifier: .gregorian)
@@ -289,8 +289,8 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
                 catch { NSLog("Cleaning input test could not start: %@", String(describing: error)) }
             }
         }
-        if let surface = UserDefaults.standard.string(forKey: "KlavomovaShow") {
-            // Design review: `-KlavomovaShow menu|resources|settings|actions|suggestion|cleaning` opens one surface
+        if let surface = UserDefaults.standard.string(forKey: "LayoutFlipShow") {
+            // Design review: `-LayoutFlipShow menu|resources|settings|actions|suggestion|cleaning` opens one surface
             // and keeps it open, with a Dock icon so the windows are easy to find.
             isReviewing = true
             NSApplication.shared.setActivationPolicy(.regular)
@@ -506,14 +506,14 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
             cleaningSetupWindow = nil
             let origin = cleaningSetupOrigin
             cleaningSetupOrigin = nil
-            restoreIfKlavomovaHasFocus(origin)
+            restoreIfLayoutFlipHasFocus(origin)
             return
         }
         guard notification.object as? NSWindow === settingsWindow else { return }
         settingsState.isRecording = false
         let origin = settingsOrigin
         settingsOrigin = nil
-        restoreIfKlavomovaHasFocus(origin)
+        restoreIfLayoutFlipHasFocus(origin)
     }
 
     @objc private func openStatusItem() {
@@ -658,7 +658,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         statusPopoverAnchor = nil
         guard statusPopover.isVisible else { return }
         statusPopover.orderOut(nil)
-        if restoreFocus { restoreIfKlavomovaHasFocus(origin) }
+        if restoreFocus { restoreIfLayoutFlipHasFocus(origin) }
     }
 
     private func handleHotKey() {
@@ -718,7 +718,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false
         )
-        window.title = String(localized: "Klavomova Settings")
+        window.title = String(localized: "LayoutFlip Settings")
         // The page opens with its own heading, so the bar keeps only the window buttons; content fades out below it.
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
@@ -909,7 +909,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         menu.setAccessibilityLabel(String(localized: "Correction mode"))
         let alert = NSAlert()
         alert.messageText = String(localized: "Correction for \(profile.name)")
-        alert.informativeText = String(localized: "Choose how Klavomova corrects the keyboard layout in this application.")
+        alert.informativeText = String(localized: "Choose how LayoutFlip corrects the keyboard layout in this application.")
         alert.accessoryView = menu
         alert.addButton(withTitle: String(localized: "Save"))
         alert.addButton(withTitle: String(localized: "Cancel"))
@@ -1053,10 +1053,10 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
     private func updateStatusButton() {
         let state = statusIcon
         let label = switch state {
-        case .accessRequired: String(localized: "Klavomova, access required")
-        case .paused: String(localized: "Klavomova, correction paused")
-        case .suggestion: String(localized: "Klavomova, correction available")
-        case .idle: String(localized: "Klavomova")
+        case .accessRequired: String(localized: "LayoutFlip, access required")
+        case .paused: String(localized: "LayoutFlip, correction paused")
+        case .suggestion: String(localized: "LayoutFlip, correction available")
+        case .idle: String(localized: "LayoutFlip")
         }
         let icon = menuBarIcon(for: state)
         pollAccess(state == .accessRequired)
@@ -1201,14 +1201,14 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         guard let session = keyboardSession else { return }
         keyboardSession = nil
         suggestionPanel.dismiss()
-        if restoreFocus { restoreIfKlavomovaHasFocus(session.origin) }
+        if restoreFocus { restoreIfLayoutFlipHasFocus(session.origin) }
         if discardSuggestion, let id = session.suggestion?.id, suggestion?.id == id {
             updateSuggestion(nil)
             inputMonitor.resolveSuggestion(id, action: .keep)
         }
     }
 
-    private func restoreIfKlavomovaHasFocus(_ origin: NSRunningApplication?) {
+    private func restoreIfLayoutFlipHasFocus(_ origin: NSRunningApplication?) {
         guard let origin, !origin.isTerminated,
               origin.processIdentifier != ProcessInfo.processInfo.processIdentifier,
               NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier else {
@@ -1342,9 +1342,9 @@ private struct StatusPopoverContent: View {
                 if let item { proxy.scrollTo(item) }
             }
         }
-        .glassEffect(.regular, in: .rect(cornerRadius: KlavomovaStyle.panelRadius))
-        .clipShape(.rect(cornerRadius: KlavomovaStyle.panelRadius))
-        .tint(KlavomovaStyle.accent)
+        .glassEffect(.regular, in: .rect(cornerRadius: LayoutFlipStyle.panelRadius))
+        .clipShape(.rect(cornerRadius: LayoutFlipStyle.panelRadius))
+        .tint(LayoutFlipStyle.accent)
     }
 
     @ViewBuilder private var page: some View {
@@ -1455,8 +1455,8 @@ private struct SeasonIntroContent: View {
 
     var body: some View {
         SeasonalIntroView(effects: seasonal.selectedEffects, toggle: toggle, close: close)
-            .glassEffect(.regular, in: .rect(cornerRadius: KlavomovaStyle.panelRadius))
-            .clipShape(.rect(cornerRadius: KlavomovaStyle.panelRadius))
+            .glassEffect(.regular, in: .rect(cornerRadius: LayoutFlipStyle.panelRadius))
+            .clipShape(.rect(cornerRadius: LayoutFlipStyle.panelRadius))
     }
 }
 
@@ -1472,7 +1472,7 @@ private struct KeyboardMenuContent: View {
         LayoutKeyboardMenuView(
             menu: menu, candidate: candidate, isPaused: isPaused, perform: perform, hover: hover
         )
-        .padding(KlavomovaStyle.glassMargin)
+        .padding(LayoutFlipStyle.glassMargin)
     }
 }
 

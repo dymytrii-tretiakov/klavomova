@@ -1,8 +1,8 @@
-// Scene driver for the Klavomova app preview. It launches the Debug build in demo state, prepares TextEdit,
+// Scene driver for the LayoutFlip app preview. It launches the Debug build in demo state, prepares TextEdit,
 // then plays the scenes from PLAN.md with human timing and logs every event with a wall-clock time.
 //
 // Build: swiftc -O -o assets/bin/drive drive/Driver.swift
-// Usage: drive prepare --lang en|uk --app /path/to/Klavomova.app
+// Usage: drive prepare --lang en|uk --app /path/to/LayoutFlip.app
 //        drive scene <1-7|all> --lang en|uk [--log assets/takes/<name>.events.jsonl]
 //        drive restore
 //
@@ -163,7 +163,7 @@ func app(_ bundleID: String) -> NSRunningApplication? {
     NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first
 }
 
-let klavomovaID = "app.switchset.mac"
+let layoutFlipID = "app.layoutflip.mac"
 
 /// Finds the first element under `root` whose title, description or value contains `text`.
 func find(_ text: String, in root: AXUIElement, depth: Int = 0) -> AXUIElement? {
@@ -178,17 +178,17 @@ func find(_ text: String, in root: AXUIElement, depth: Int = 0) -> AXUIElement? 
     return nil
 }
 
-func klavomova() -> AXUIElement {
-    guard let running = app(bundleIdentifier()) else { fail("Klavomova is not running; run `drive prepare` first") }
+func layoutFlip() -> AXUIElement {
+    guard let running = app(bundleIdentifier()) else { fail("LayoutFlip is not running; run `drive prepare` first") }
     return AXUIElementCreateApplication(running.processIdentifier)
 }
 
-func bundleIdentifier() -> String { option("--bundle-id") ?? klavomovaID }
+func bundleIdentifier() -> String { option("--bundle-id") ?? layoutFlipID }
 
 func statusItemCenter() -> CGPoint {
-    guard let bar: AXUIElement = attribute(klavomova(), "AXExtrasMenuBar"),
+    guard let bar: AXUIElement = attribute(layoutFlip(), "AXExtrasMenuBar"),
           let items: [AXUIElement] = attribute(bar, kAXChildrenAttribute), let item = items.first,
-          let f = frame(of: item) else { fail("cannot find the Klavomova menu bar item through Accessibility") }
+          let f = frame(of: item) else { fail("cannot find the LayoutFlip menu bar item through Accessibility") }
     return CGPoint(x: f.midX, y: f.midY)
 }
 
@@ -196,13 +196,13 @@ func statusItemCenter() -> CGPoint {
 func clickRow(_ titles: [String: String]) {
     guard let title = titles[lang] else { fail("no \(lang) title") }
     for _ in 0..<20 {
-        if let row = find(title, in: klavomova()), let f = frame(of: row) {
+        if let row = find(title, in: layoutFlip()), let f = frame(of: row) {
             click(at: CGPoint(x: f.midX, y: f.midY), detail: title)
             return
         }
         pause(0.1)
     }
-    fail("cannot find \"\(title)\" in Klavomova's windows")
+    fail("cannot find \"\(title)\" in LayoutFlip's windows")
 }
 
 // MARK: - Preparation
@@ -219,8 +219,8 @@ func run(_ path: String, _ arguments: [String]) {
 }
 
 func prepare() {
-    guard let appPath = option("--app") else { fail("pass --app /path/to/Klavomova.app") }
-    // Quit any running Klavomova so only the demo instance corrects text.
+    guard let appPath = option("--app") else { fail("pass --app /path/to/LayoutFlip.app") }
+    // Quit any running LayoutFlip so only the demo instance corrects text.
     for running in NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier()) {
         running.terminate()
     }
@@ -232,7 +232,7 @@ func prepare() {
         "-layoutAutomaticReplacementEnabled", "YES", "-layoutCorrectionPaused", "NO",
         "-layoutExceptions", "<>", "-layoutApplicationProfiles", "<>", "-layoutActionHotKey", "<>",
     ]
-    if let season = option("--season") { launch += ["-KlavomovaSeasonPreview", season] }
+    if let season = option("--season") { launch += ["-LayoutFlipSeasonPreview", season] }
     run("/usr/bin/open", launch)
     pause(2)
 
@@ -256,14 +256,14 @@ func prepare() {
         if let s = AXValueCreate(.cgSize, &size) { AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, s) }
     }
     selectInputSource(sources["en"]!)
-    print("ready: Klavomova (\(lang)) and TextEdit are up")
+    print("ready: LayoutFlip (\(lang)) and TextEdit are up")
 }
 
 func restore() {
     for running in NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier()) {
         running.terminate()
     }
-    print("demo Klavomova quit; start your usual copy again if you use one")
+    print("demo LayoutFlip quit; start your usual copy again if you use one")
 }
 
 // MARK: - Scenes (times follow PLAN.md)

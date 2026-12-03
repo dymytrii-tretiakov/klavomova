@@ -18,14 +18,14 @@ public struct SeasonalIntroView: View {
         VStack(spacing: 14) {
             SeasonalIntroArt()
                 .frame(height: 92)
-                .clipShape(.rect(cornerRadius: KlavomovaStyle.groupRadius))
+                .clipShape(.rect(cornerRadius: LayoutFlipStyle.groupRadius))
                 .accessibilityHidden(true)
 
             VStack(spacing: 5) {
                 Text("Garland and snow are here")
                     .font(.title3.weight(.bold))
                     .accessibilityAddTraits(.isHeader)
-                Text("Decorate your desktop until 15 January. You can change this any time in the Klavomova menu.")
+                Text("Decorate your desktop until 15 January. You can change this any time in the LayoutFlip menu.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -35,12 +35,12 @@ public struct SeasonalIntroView: View {
             VStack(spacing: 0) {
                 row(.garland, "Garland", symbol: "lightbulb.max")
                 Rectangle()
-                    .fill(KlavomovaStyle.hairline)
+                    .fill(LayoutFlipStyle.hairline)
                     .frame(height: 1)
                     .padding(.leading, 46)
                 row(.snow, "Snow", symbol: "snowflake")
             }
-            .background(KlavomovaStyle.groupFill, in: .rect(cornerRadius: KlavomovaStyle.groupRadius))
+            .background(LayoutFlipStyle.groupFill, in: .rect(cornerRadius: LayoutFlipStyle.groupRadius))
 
             Button(action: close) {
                 Text(effects.isEmpty ? "Not Now" : "Done")
@@ -53,7 +53,7 @@ public struct SeasonalIntroView: View {
         }
         .padding(14)
         .frame(width: 320)
-        .tint(KlavomovaStyle.accent)
+        .tint(LayoutFlipStyle.accent)
         .animation(.snappy(duration: 0.2), value: effects)
     }
 
