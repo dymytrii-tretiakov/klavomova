@@ -919,9 +919,10 @@ struct SnowMotion {
         CGFloat(8 * sin(0.21 * time) + 5 * sin(0.63 * time + 1.7) + 2 * sin(1.7 * time + 0.4))
     }
 
-    /// The Dock's platter has a large radius that grows with its size; like the windows', rather too much.
+    /// The Dock's platter has a radius that grows with its size: about 22 pt for a 78 pt platter on macOS 27.
+    /// Like the windows', it is taken rather too large, so the snow ends short of the corner, not past it.
     static func dockCornerRadius(for frame: CGRect) -> CGFloat {
-        min(36, max(26, 0.42 * min(frame.width, frame.height)))
+        min(32, max(20, 0.34 * min(frame.width, frame.height)))
     }
 
     /// Starts over on a screen of `size` whose menu bar ends at `top`.

@@ -669,9 +669,9 @@ struct SeasonalMotionTests {
         #expect(snow.ledges.count == 1)
         #expect(onDock.originX == 250 && onDock.width == 300 && onDock.baseline == 522)
         #expect(onDock.cornerRadius == SnowMotion.dockCornerRadius(for: dock))
-        #expect(onDock.cornerRadius > SnowMotion.windowCornerRadius && onDock.cornerRadius <= 36)
+        #expect(onDock.cornerRadius > SnowMotion.windowCornerRadius && onDock.cornerRadius <= 32)
         #expect(onDock.fullness > 0.5 && onDock.depth(at: 400) > 2)
-        #expect(onDock.depth.first == 0 && onDock.depth.last == 0 && onDock.drop[0] > 18)
+        #expect(onDock.depth.first == 0 && onDock.depth.last == 0 && onDock.drop[0] > 12)
         #expect(onDock.rest(at: 240) == nil && onDock.rest(at: 560) == nil)
 
         // Beside it the snow lies on the bottom edge of the screen; under the platter there is none.
