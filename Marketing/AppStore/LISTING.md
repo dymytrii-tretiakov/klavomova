@@ -149,7 +149,7 @@ Automatic correction is off by default and can be turned on in Settings. Cleanin
 ## Open
 
 - Screenshots (2880 × 1800) and app previews: parked with [the app preview plan](../AppPreview/PLAN.md).
-- App Sandbox: required for the Mac App Store and TestFlight, unverified for event taps and Accessibility replacement. The text above describes the current non-sandboxed build.
+- App Sandbox: enabled for the Mac App Store and TestFlight (first sandboxed 1.0 build uploaded on 2026-12-03). Event taps, Accessibility replacement and Cleaning Mode still need a manual check in the sandboxed build; synthetic keystrokes do not exercise them.
 - App Accessibility labels: not filled; needs a manual check of VoiceOver, Voice Control and the other criteria first.
 - Review contact (name, email, phone) is entered in App Store Connect only, not stored here.
 - Paid Apps Agreement, tax and banking: account holder's task in App Store Connect → Business.
