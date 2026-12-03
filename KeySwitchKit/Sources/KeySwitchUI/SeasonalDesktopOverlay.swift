@@ -14,6 +14,29 @@ public struct SeasonalDesktopWindow: Equatable, Sendable {
     }
 }
 
+/// The Dock's frame as last read, kept through readings that fail. One failed reading is a busy or relaunching
+/// Dock far more often than a Dock that is gone, and dropping the frame at once would shake all the snow off it.
+struct SeasonalDockMemory {
+    /// Failed readings in a row after which the Dock counts as gone.
+    static let patience = 3
+
+    private(set) var frame: CGRect?
+    private var misses = 0
+
+    /// Takes one reading and returns the frame to go by. A frame applies at once, a missing one only after
+    /// `patience` readings in a row.
+    mutating func take(_ reading: CGRect?) -> CGRect? {
+        if let reading {
+            frame = reading
+            misses = 0
+        } else {
+            misses += 1
+            if misses >= Self.patience { frame = nil }
+        }
+        return frame
+    }
+}
+
 /// The seasonal decoration on the desktop: a string of lights under the menu bar and snow that falls over the
 /// whole screen and settles on other applications' windows, on the Dock and along the bottom of the screen. One
 /// click-through panel per screen, behind every window; nothing exists while no effect is on.
@@ -27,9 +50,11 @@ public final class SeasonalDesktopOverlay {
 
     /// Seconds between two looks at the windows while nothing moves, and while a mouse button is held (a drag
     /// may be about to start). While windows move they are read every frame.
-    private static let idlePoll = 0.25
-    private static let heldPoll = 1.0 / 15
+    static let idlePoll = 0.25
+    static let heldPoll = 1.0 / 15
     private static let dockPoll = 1.0
+    /// Under Reduce Motion nothing animates and no display link runs; the Dock is looked at this often instead.
+    private static let stillDockPoll = 2.0
 
     private let windows: @MainActor () -> [SeasonalDesktopWindow]
     private let dock: @MainActor () -> CGRect?
@@ -38,6 +63,8 @@ public final class SeasonalDesktopOverlay {
     private var screens: [ScreenOverlay] = []
     private var observers: [(center: NotificationCenter, token: any NSObjectProtocol)] = []
     private var link: CADisplayLink?
+    private var stillDockTimer: Timer?
+    private var dockMemory = SeasonalDockMemory()
     private var lastTimestamp: CFTimeInterval?
     private var windowClock = 0.0
     private var dockClock = 0.0
@@ -128,8 +155,11 @@ public final class SeasonalDesktopOverlay {
 
     private func readDock() {
         dockClock = 0
-        guard effects.contains(.snow) else { return }
-        let frame = dock()
+        guard effects.contains(.snow) else {
+            dockMemory = SeasonalDockMemory()
+            return
+        }
+        let frame = dockMemory.take(dock())
         for screen in screens { screen.scene.setDock(frame.flatMap { Self.local($0, in: screen.frame) }) }
     }
 
@@ -151,6 +181,7 @@ public final class SeasonalDesktopOverlay {
 
     private func closePanels() {
         stopAnimation()
+        stopStillDockTimer()
         for screen in screens {
             screen.panel.orderOut(nil)
             screen.panel.close()
@@ -197,6 +228,7 @@ public final class SeasonalDesktopOverlay {
     // MARK: Animation
 
     private func updateAnimation() {
+        updateStillDockTimer()
         guard !effects.isEmpty, !reduceMotion, !displayIsAsleep, let view = screens.first?.panel.contentView else {
             stopAnimation()
             return
@@ -215,6 +247,40 @@ public final class SeasonalDesktopOverlay {
         lastTimestamp = nil
     }
 
+    /// Whether the Dock has to be looked at on a timer: static snow lies on it and no display link runs to do it.
+    static func readsDockOnTimer(effects: Set<SeasonalEffect>, reduceMotion: Bool, displayIsAsleep: Bool) -> Bool {
+        effects.contains(.snow) && reduceMotion && !displayIsAsleep
+    }
+
+    private func updateStillDockTimer() {
+        guard Self.readsDockOnTimer(effects: effects, reduceMotion: reduceMotion, displayIsAsleep: displayIsAsleep),
+              !screens.isEmpty else {
+            stopStillDockTimer()
+            return
+        }
+        guard stillDockTimer == nil else { return }
+        // The scene redraws its static snow when the frame it is given differs from the one it has.
+        let timer = Timer.scheduledTimer(withTimeInterval: Self.stillDockPoll, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.readDock() }
+        }
+        timer.tolerance = 0.5
+        stillDockTimer = timer
+    }
+
+    private func stopStillDockTimer() {
+        stillDockTimer?.invalidate()
+        stillDockTimer = nil
+    }
+
+    /// Seconds between two looks at the windows. Snow has to leave a window the moment it is dragged away, so with
+    /// snow on they are read every frame while any of them moves and for a moment after, and a held mouse button,
+    /// the cheapest sign that one is about to, speeds the looks up. Without snow the list only keeps the pointer
+    /// from disturbing the garland behind a window, and the slow rate is plenty.
+    static func windowPollInterval(snow: Bool, windowsAreMoving: Bool, buttonIsHeld: Bool) -> Double {
+        guard snow else { return idlePoll }
+        return windowsAreMoving ? 0 : (buttonIsHeld ? heldPoll : idlePoll)
+    }
+
     /// Falling snow and twinkling lights are fine at 30 fps; a swinging garland and snow on a window that is being
     /// moved ask for 60.
     private static func frameRate(full: Bool) -> CAFrameRateRange {
@@ -229,11 +295,11 @@ public final class SeasonalDesktopOverlay {
         dockClock += seconds
         if dockClock >= Self.dockPoll { readDock() }
 
-        // Snow has to leave a window the moment it is dragged away, so the windows are read every frame while any
-        // of them moves and for a moment after; a held mouse button is the cheapest sign that one is about to.
         windowClock += seconds
-        let moving = screens.contains { $0.scene.windowsAreMoving }
-        let interval = moving ? 0 : (NSEvent.pressedMouseButtons & 1 != 0 ? Self.heldPoll : Self.idlePoll)
+        let interval = Self.windowPollInterval(
+            snow: effects.contains(.snow), windowsAreMoving: screens.contains { $0.scene.windowsAreMoving },
+            buttonIsHeld: NSEvent.pressedMouseButtons & 1 != 0
+        )
         if windowClock >= interval - 0.002 { readWindows() }
 
         // The panels ignore the mouse, so the pointer is read rather than tracked.

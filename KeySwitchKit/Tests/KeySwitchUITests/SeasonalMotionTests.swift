@@ -989,6 +989,58 @@ struct SeasonalMotionTests {
         #expect(asked == 0)
     }
 
+    @Test func aFailedDockReadingKeepsTheLastFrameUntilSeveralFailInARow() {
+        var memory = SeasonalDockMemory()
+        let frame = CGRect(x: 410, y: 0, width: 908, height: 78)
+        #expect(memory.take(nil) == nil)
+        #expect(memory.take(frame) == frame)
+        // A busy or relaunching Dock: the frame stays for two failed readings and goes with the third.
+        #expect(memory.take(nil) == frame && memory.take(nil) == frame)
+        #expect(SeasonalDockMemory.patience == 3 && memory.take(nil) == nil && memory.frame == nil)
+        // A good reading in between starts the count again, and a changed frame applies at once.
+        let wider = CGRect(x: 370, y: 0, width: 988, height: 78)
+        #expect(memory.take(frame) == frame)
+        #expect(memory.take(nil) == frame && memory.take(nil) == frame)
+        #expect(memory.take(wider) == wider)
+        #expect(memory.take(nil) == wider && memory.take(nil) == wider && memory.take(nil) == nil)
+    }
+
+    @MainActor @Test func windowsAreReadFastOnlyForSnow() {
+        typealias Overlay = SeasonalDesktopOverlay
+        #expect(Overlay.windowPollInterval(snow: true, windowsAreMoving: false, buttonIsHeld: false) == Overlay.idlePoll)
+        #expect(Overlay.windowPollInterval(snow: true, windowsAreMoving: false, buttonIsHeld: true) == Overlay.heldPoll)
+        #expect(Overlay.windowPollInterval(snow: true, windowsAreMoving: true, buttonIsHeld: false) == 0)
+        #expect(Overlay.windowPollInterval(snow: true, windowsAreMoving: true, buttonIsHeld: true) == 0)
+        // The garland alone needs the list only to know where the pointer is over a window.
+        for moving in [false, true] {
+            for held in [false, true] {
+                #expect(Overlay.windowPollInterval(snow: false, windowsAreMoving: moving, buttonIsHeld: held) == 0.25)
+            }
+        }
+
+        // And a moving window does not ask for 60 frames a second when there is no snow to shake.
+        let scene = SeasonalDesktopScene(geometry: .init(size: Self.screen, barHeight: 30, scale: 2), seed: 3)
+        scene.configure(effects: [.garland], reduceMotion: false)
+        scene.setWindows([Self.window], elapsed: 0.25)
+        scene.advance(by: Self.frame, pointer: nil)
+        scene.setWindows([SeasonalDesktopWindow(id: 7, frame: Self.window.frame.offsetBy(dx: 40, dy: 0))], elapsed: Self.frame)
+        #expect(scene.windowsAreMoving && !scene.wantsFullFrameRate)
+        scene.configure(effects: [.garland, .snow], reduceMotion: false)
+        scene.setWindows([Self.window], elapsed: 0.25)
+        #expect(scene.windowsAreMoving && scene.wantsFullFrameRate)
+    }
+
+    @MainActor @Test func theDockIsReadOnATimerOnlyForStaticSnow() {
+        typealias Overlay = SeasonalDesktopOverlay
+        #expect(Overlay.readsDockOnTimer(effects: [.snow], reduceMotion: true, displayIsAsleep: false))
+        #expect(Overlay.readsDockOnTimer(effects: [.garland, .snow], reduceMotion: true, displayIsAsleep: false))
+        // With motion the display link reads it; without snow nothing lies on it; asleep nobody looks.
+        #expect(!Overlay.readsDockOnTimer(effects: [.snow], reduceMotion: false, displayIsAsleep: false))
+        #expect(!Overlay.readsDockOnTimer(effects: [.garland], reduceMotion: true, displayIsAsleep: false))
+        #expect(!Overlay.readsDockOnTimer(effects: [], reduceMotion: true, displayIsAsleep: false))
+        #expect(!Overlay.readsDockOnTimer(effects: [.snow], reduceMotion: true, displayIsAsleep: true))
+    }
+
     @Test @MainActor func globalFramesBecomeScreenLocalTopLeftCoordinates() {
         let screen = CGRect(x: 1512, y: -200, width: 1920, height: 1080)
         #expect(SeasonalDesktopOverlay.local(CGRect(x: 1600, y: 500, width: 800, height: 300), in: screen)
