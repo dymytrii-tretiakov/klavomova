@@ -261,3 +261,8 @@ final class SeasonalSurface: NSView {
         context.restoreGState()
     }
 }
+
+public enum SeasonalLayout {
+    /// Room the garland needs below the top edge of a surface.
+    public static let garlandHeight: CGFloat = 24
+}

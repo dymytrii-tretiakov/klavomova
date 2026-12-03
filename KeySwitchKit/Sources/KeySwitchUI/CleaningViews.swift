@@ -21,30 +21,71 @@ public struct CleaningSetupView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 15) {
-            Text("Cleaning temporarily disables the keyboard and trackpad. The dark screen makes dust easier to see.")
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Picker("Duration", selection: $selection) {
-                ForEach(CleaningDuration.allCases) { option in
-                    Text("\(option.rawValue) sec").tag(option)
+        VStack(spacing: 18) {
+            Image(systemName: "keyboard")
+                .font(.system(size: 30, weight: .medium))
+                .foregroundStyle(.white)
+                .frame(width: 68, height: 68)
+                .background(KlavomovaStyle.brandGradient, in: .circle)
+                .overlay(alignment: .topTrailing) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(.yellow)
+                        .symbolEffect(.variableColor.iterative, options: .repeat(.continuous))
+                        .offset(x: 9, y: -7)
+                }
+                .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
+                .accessibilityHidden(true)
+
+            VStack(spacing: 6) {
+                Text("Keyboard Cleaning")
+                    .font(.title2.weight(.bold))
+                    .accessibilityAddTraits(.isHeader)
+                Text("Cleaning temporarily disables the keyboard and trackpad. The dark screen makes dust easier to see.")
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    ForEach(CleaningDuration.allCases) { option in
+                        durationButton(option)
+                    }
                 }
             }
-            .pickerStyle(.segmented)
             .disabled(isStarting)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(Text("Duration"))
+
             if let message {
-                Text(message).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                Text(message)
+                    .font(.callout)
+                    .foregroundStyle(.red)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            HStack {
-                Spacer()
-                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-                Button("Start Cleaning", action: start)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(isStarting)
+
+            HStack(spacing: 10) {
+                Button(action: cancel) {
+                    Text("Cancel").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
+                .keyboardShortcut(.cancelAction)
+                Button(action: start) {
+                    Text("Start Cleaning").fontWeight(.semibold).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(KlavomovaStyle.accent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(isStarting)
             }
+            .controlSize(.large)
         }
-        .padding(20)
-        .frame(width: 380)
+        .padding(.horizontal, 24)
+        .padding(.bottom, 22)
+        .padding(.top, 10)
+        .frame(width: 400)
         .onMoveCommand { direction in
             switch direction {
             case .left: move(by: -1)
@@ -52,6 +93,26 @@ public struct CleaningSetupView: View {
             default: break
             }
         }
+    }
+
+    private func durationButton(_ option: CleaningDuration) -> some View {
+        let selected = option == selection
+        return Button {
+            selection = option
+        } label: {
+            Text("\(option.rawValue) sec")
+                .font(.title3.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(selected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .contentShape(.rect(cornerRadius: 16))
+                .glassEffect(
+                    .regular.tint(selected ? KlavomovaStyle.accent : nil).interactive(), in: .rect(cornerRadius: 16)
+                )
+        }
+        .buttonStyle(.plain)
+        .animation(.snappy(duration: 0.2), value: selected)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func move(by offset: Int) {
@@ -65,66 +126,210 @@ public struct CleaningSetupView: View {
 @Observable @MainActor
 public final class CleaningScreenModel {
     public let deadline: ContinuousClock.Instant
+    public let duration: Duration
     public var progress = CleaningUnlockProgress()
+    /// Set when input is live again; the screens play their closing animation before the host removes them.
+    public var isFinishing = false
 
-    public init(deadline: ContinuousClock.Instant) {
+    public static let closingTime: Duration = .milliseconds(620)
+
+    public init(deadline: ContinuousClock.Instant, duration: Duration) {
         self.deadline = deadline
+        self.duration = duration
     }
 }
 
+/// Full-screen cover. Black pours out of `origin`, the countdown settles in, and the cover irises shut on exit.
+/// It stays pure black behind the dim controls because the dark surface is what makes dust visible.
 public struct CleaningScreen: View {
     private let model: CleaningScreenModel
+    private let origin: UnitPoint
+
+    @State private var cover = 0.0
+    @State private var isCovered = false
+    @State private var showsContent = false
+    @State private var shakes = 0.0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    public init(model: CleaningScreenModel) {
+    private static let violet = Color(red: 0.62, green: 0.50, blue: 1)
+    private static let glow = Color(red: 0.45, green: 0.78, blue: 1)
+
+    public init(model: CleaningScreenModel, origin: UnitPoint = .center) {
         self.model = model
+        self.origin = origin
     }
 
     public var body: some View {
-        ZStack {
-            Color.black
-            VStack(spacing: 16) {
-                Text("Keyboard Cleaning").font(.title2.weight(.semibold))
-                TimelineView(.periodic(from: .now, by: 0.2)) { _ in
-                    let seconds = remainingSeconds
-                    Text(String(format: "%02d:%02d", seconds / 60, seconds % 60))
-                        .font(.system(size: 72, weight: .medium, design: .monospaced))
-                        .accessibilityLabel("Time remaining")
-                        .accessibilityValue(Text("\(seconds) seconds"))
-                }
-                HStack(spacing: 6) {
-                    ForEach(CleaningUnlockProgress.command.indices, id: \.self) { index in
-                        let matched = index < model.progress.matched
-                        Text(verbatim: String(CleaningUnlockProgress.command[index]))
-                            .font(.system(.title3, design: .monospaced, weight: .semibold))
-                            .foregroundStyle(matched ? Color.white : Color(white: 0.64))
-                            .frame(width: 32, height: 35)
-                            .background(matched ? Color(hue: 0.73, saturation: 0.40, brightness: 0.44)
-                                                : Color(white: 0.16), in: .rect(cornerRadius: 6))
-                            .scaleEffect(matched && !reduceMotion ? 1.06 : 1)
-                    }
-                }
-                .animation(reduceMotion ? nil : .spring(response: 0.29, dampingFraction: 0.58),
-                           value: model.progress.matched)
-                .accessibilityHidden(true)
-                Text("Type **unlock** and press **Return** to finish early.")
-                    .font(.callout)
-                    .foregroundStyle(Color(white: 0.79))
-                Text(feedback)
-                    .font(.callout)
-                    .foregroundStyle(Color(white: 0.79))
-                    .frame(minHeight: 18)
+        GeometryReader { proxy in
+            ZStack {
+                curtain(in: proxy.size)
+                content
+                    .opacity(showsContent ? 1 : 0)
+                    .scaleEffect(showsContent || reduceMotion ? 1 : 0.9)
+                    .blur(radius: showsContent || reduceMotion ? 0 : 10)
             }
-            .foregroundStyle(.white)
-            .accessibilityElement(children: .contain)
+            .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .ignoresSafeArea()
+        .onAppear(perform: open)
+        .onChange(of: model.isFinishing) { _, finishing in
+            if finishing { close() }
+        }
+        .onChange(of: model.progress) { _, progress in
+            guard progress.feedback == .incorrectLetter, !reduceMotion else { return }
+            withAnimation(.linear(duration: 0.4)) { shakes += 1 }
+        }
+    }
+
+    @ViewBuilder
+    private func curtain(in size: CGSize) -> some View {
+        if reduceMotion {
+            Color.black.opacity(cover)
+        } else if isCovered {
+            Color.black
+        } else {
+            let center = CGPoint(x: origin.x * size.width, y: origin.y * size.height)
+            // Far enough to reach the corner opposite the origin.
+            let radius = hypot(max(center.x, size.width - center.x), max(center.y, size.height - center.y)) + 60
+            ZStack {
+                Circle()
+                    .fill(.black)
+                    .frame(width: 2 * radius, height: 2 * radius)
+                Circle()
+                    .strokeBorder(
+                        AngularGradient(
+                            colors: [Self.violet, Self.glow, .white, Self.violet, Self.glow, Self.violet],
+                            center: .center
+                        ),
+                        lineWidth: 26
+                    )
+                    .frame(width: 2 * radius + 26, height: 2 * radius + 26)
+                    .blur(radius: 18)
+                    .blendMode(.plusLighter)
+                    .opacity(1 - cover * cover)
+            }
+            .position(center)
+            .scaleEffect(max(0.0001, cover), anchor: origin)
+        }
+    }
+
+    private var content: some View {
+        VStack(spacing: 30) {
+            TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                let seconds = remainingSeconds
+                ZStack {
+                    Circle().stroke(.white.opacity(0.07), lineWidth: 5)
+                    Circle()
+                        .trim(from: 0, to: remainingFraction)
+                        .stroke(
+                            AngularGradient(colors: [Self.glow, Self.violet, Self.glow], center: .center),
+                            style: StrokeStyle(lineWidth: 5, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
+                        .shadow(color: Self.violet.opacity(0.55), radius: 9)
+                        .animation(.linear(duration: 0.25), value: remainingFraction)
+                    VStack(spacing: 4) {
+                        Text("Keyboard Cleaning")
+                            .font(.title3.weight(.medium))
+                            .foregroundStyle(.white.opacity(0.55))
+                        Text(String(format: "%d:%02d", seconds / 60, seconds % 60))
+                            .font(.system(size: 78, weight: .medium, design: .rounded))
+                            .monospacedDigit()
+                            .contentTransition(.numericText(countsDown: true))
+                            .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: seconds)
+                            .accessibilityLabel("Time remaining")
+                            .accessibilityValue(Text("\(seconds) seconds"))
+                    }
+                }
+                .frame(width: 310, height: 310)
+            }
+
+            HStack(spacing: 8) {
+                ForEach(CleaningUnlockProgress.command.indices, id: \.self) { index in
+                    keycap(CleaningUnlockProgress.command[index], matched: index < model.progress.matched)
+                }
+            }
+            .modifier(Shake(travel: shakes))
+            .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.55),
+                       value: model.progress.matched)
+            .accessibilityHidden(true)
+
+            VStack(spacing: 6) {
+                Text("Type **unlock** and press **Return** to finish early.")
+                Text(feedback)
+                    .foregroundStyle(model.progress.feedback == .ready ? Self.glow : .white.opacity(0.7))
+                    .frame(minHeight: 18)
+                    .contentTransition(.opacity)
+                    .animation(.easeOut(duration: 0.2), value: model.progress.feedback)
+            }
+            .font(.callout)
+            .foregroundStyle(.white.opacity(0.7))
+        }
+        .foregroundStyle(.white)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func keycap(_ letter: Character, matched: Bool) -> some View {
+        Text(verbatim: String(letter))
+            .font(.system(.title2, design: .rounded, weight: .semibold))
+            .foregroundStyle(matched ? Color.white : Color(white: 0.6))
+            .frame(width: 42, height: 46)
+            .background {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(matched
+                        ? AnyShapeStyle(LinearGradient(
+                            colors: [Self.violet, Color(red: 0.36, green: 0.26, blue: 0.74)],
+                            startPoint: .top, endPoint: .bottom))
+                        : AnyShapeStyle(Color(white: 0.12)))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .strokeBorder(.white.opacity(matched ? 0.35 : 0.1), lineWidth: 1)
+            }
+            .shadow(color: Self.violet.opacity(matched ? 0.7 : 0), radius: 12)
+            .scaleEffect(matched && !reduceMotion ? 1.08 : 1)
+            .offset(y: matched && !reduceMotion ? -3 : 0)
+    }
+
+    private func open() {
+        guard !reduceMotion else {
+            withAnimation(.easeOut(duration: 0.3)) {
+                cover = 1
+                showsContent = true
+            }
+            return
+        }
+        withAnimation(.timingCurve(0.65, 0, 0.2, 1, duration: 0.95)) {
+            cover = 1
+        } completion: {
+            // Swap the scaled circle for a flat fill so nothing can show through once the screen is covered.
+            if !model.isFinishing { isCovered = true }
+        }
+        withAnimation(.spring(duration: 0.7, bounce: 0.22).delay(0.5)) { showsContent = true }
+    }
+
+    private func close() {
+        guard !reduceMotion else {
+            withAnimation(.easeIn(duration: 0.3)) {
+                cover = 0
+                showsContent = false
+            }
+            return
+        }
+        isCovered = false
+        withAnimation(.easeIn(duration: 0.2)) { showsContent = false }
+        withAnimation(.timingCurve(0.6, 0, 0.9, 0.4, duration: 0.5).delay(0.08)) { cover = 0 }
     }
 
     private var remainingSeconds: Int {
         let remaining = ContinuousClock.now.duration(to: model.deadline).components
         guard remaining.seconds >= 0 else { return 0 }
         return Int(remaining.seconds) + (remaining.attoseconds > 0 ? 1 : 0)
+    }
+
+    private var remainingFraction: Double {
+        let remaining = ContinuousClock.now.duration(to: model.deadline) / model.duration
+        return min(1, max(0, remaining))
     }
 
     private var feedback: LocalizedStringKey {
@@ -134,5 +339,19 @@ public struct CleaningScreen: View {
         case .incomplete: "Enter all six letters before pressing Return."
         case .ready: "Press Return to finish."
         }
+    }
+}
+
+/// Horizontal "no" shake; each whole unit of `travel` is one shake.
+private struct Shake: GeometryEffect {
+    var travel: Double
+
+    var animatableData: Double {
+        get { travel }
+        set { travel = newValue }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: 9 * sin(travel * .pi * 6) * abs(sin(travel * .pi)), y: 0))
     }
 }

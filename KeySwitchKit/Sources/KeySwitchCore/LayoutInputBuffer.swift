@@ -1,6 +1,11 @@
 public struct LayoutCandidate: Equatable, Sendable {
     public let typed: String
     public let alternate: String
+
+    public init(typed: String, alternate: String) {
+        self.typed = typed
+        self.alternate = alternate
+    }
 }
 
 public struct LayoutInputBuffer: Sendable {
