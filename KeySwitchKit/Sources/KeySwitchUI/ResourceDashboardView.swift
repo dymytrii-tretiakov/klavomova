@@ -127,7 +127,10 @@ public struct ResourceDashboardView: View {
             )
             .overlay {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(active ? indicator.color.opacity(0.55) : .clear, lineWidth: 1)
+                    .strokeBorder(
+                        active ? indicator.color.opacity(focusedMetric == indicator ? 1 : 0.55) : .clear,
+                        lineWidth: focusedMetric == indicator ? 2 : 1
+                    )
                     .allowsHitTesting(false)
             }
             .contentShape(.rect(cornerRadius: 14))
@@ -135,6 +138,8 @@ public struct ResourceDashboardView: View {
         .buttonStyle(.plain)
         .focusable()
         .focused($focusedMetric, equals: indicator)
+        // The system ring is drawn outside the page and outlives its transition, so the tile outlines itself.
+        .focusEffectDisabled()
         .animation(.snappy(duration: 0.2), value: active)
         .animation(.smooth, value: fraction)
         .accessibilityLabel(Text(indicator.name))

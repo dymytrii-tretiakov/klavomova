@@ -146,7 +146,8 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
             settings: settingsState, preferences: preferences,
             resizePopover: { [weak self] in self?.updateStatusPopoverFrame(animated: true) },
             perform: { [weak self] in self?.performMenuItem($0) },
-            hover: { [weak self] item, inside in self?.hoverMenuItem(item, inside: inside) }
+            hover: { [weak self] item, inside in self?.hoverMenuItem(item, inside: inside) },
+            back: { [weak self] in self?.navigatePopover(to: .menu) }
         ))
         popoverController.sizingOptions = []
         statusPopover.contentViewController = popoverController
@@ -300,6 +301,8 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         closeKeyboardPanel(discardSuggestion: true)
         closeStatusPopover()
         inputMonitor.setPaused(true)
+        // The ink pours out of the Start button when the dialog started it, otherwise out of the menu bar icon.
+        let start = cleaningSetupWindow.map { CGPoint(x: $0.frame.minX + $0.frame.width * 0.73, y: $0.frame.minY + 42) }
         cleaningSetupWindow?.close()
 
         let model = CleaningScreenModel(deadline: deadline, duration: duration)
@@ -318,14 +321,17 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
             window.hasShadow = false
             window.hidesOnDeactivate = false
             window.ignoresMouseEvents = true
-            var origin = UnitPoint(x: 0.5, y: 0)
-            if let source, screen.frame.contains(source) {
-                origin = UnitPoint(
-                    x: (source.x - screen.frame.minX) / screen.frame.width,
-                    y: (screen.frame.maxY - source.y) / screen.frame.height
+            func unitPoint(_ point: CGPoint?) -> UnitPoint? {
+                guard let point, screen.frame.contains(point) else { return nil }
+                return UnitPoint(
+                    x: (point.x - screen.frame.minX) / screen.frame.width,
+                    y: (screen.frame.maxY - point.y) / screen.frame.height
                 )
             }
-            window.contentView = NSHostingView(rootView: CleaningScreen(model: model, origin: origin))
+            let home = unitPoint(source) ?? UnitPoint(x: 0.5, y: 0)
+            window.contentView = NSHostingView(
+                rootView: CleaningScreen(model: model, origin: unitPoint(start) ?? home, home: home)
+            )
             window.setFrame(screen.frame, display: true)
             window.orderFrontRegardless()
             return window
@@ -335,11 +341,12 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
     private func finishCleaning(_ reason: MacCleaningInputEnd) {
         let windows = cleaningWindows
         cleaningWindows.removeAll()
-        cleaningScreen?.isFinishing = true
+        let ending: CleaningScreenModel.Ending = reason == .unlocked ? .unlocked : .dismissed
+        cleaningScreen?.ending = ending
         cleaningScreen = nil
-        // Input is live again already; the covers ignore the pointer while they iris shut.
+        // Input is live again already; the covers ignore the pointer while they open up.
         Task { @MainActor in
-            try? await Task.sleep(for: CleaningScreenModel.closingTime)
+            try? await Task.sleep(for: CleaningScreenModel.closingTime(for: ending))
             windows.forEach { $0.orderOut(nil) }
         }
         inputMonitor.setPaused(preferences.isPaused)
@@ -458,11 +465,20 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         refreshSeason()
         refreshPopoverLanguage()
         popoverLayout.layoutError = nil
-        popoverLayout.page = page
+        // Opening always lands on its page at once; only navigation inside the open panel animates.
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { popoverLayout.page = page }
+        statusPopover.contentView?.layoutSubtreeIfNeeded()
         statusPopoverAnchor = nil
         updateStatusPopoverFrame()
         statusPopover.makeKeyAndOrderFront(nil)
         updateStatusPopoverFrame()
+    }
+
+    private func navigatePopover(to page: StatusPopoverPage) {
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) { popoverLayout.page = page }
     }
 
     private func performMenuItem(_ item: StatusMenuItem) {
@@ -479,7 +495,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         case .cleaning:
             openCleaningSetup()
         case .resources:
-            popoverLayout.page = .resources
+            navigatePopover(to: .resources)
         case .seasonPreview:
             seasonal.setPreviewing(!seasonal.isPreviewing)
             refreshMenu()
@@ -600,7 +616,8 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
             backing: .buffered, defer: false
         )
         window.title = String(localized: "Klavomova Settings")
-        // Content runs under a clear title bar; the scroll edge effect keeps the title legible.
+        // The page opens with its own heading, so the bar keeps only the window buttons; content fades out below it.
+        window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
         window.contentMinSize = NSSize(width: 420, height: 420)
@@ -681,7 +698,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         }
         guard popoverLayout.page == .menu else {
             guard key == kVK_Escape, modifiers.isEmpty else { return event }
-            popoverLayout.page = .menu
+            navigatePopover(to: .menu)
             return nil
         }
         if key == kVK_Tab, modifiers.subtracting(.shift).isEmpty {
@@ -1200,8 +1217,7 @@ private struct StatusPopoverContent: View {
     let resizePopover: () -> Void
     let perform: (StatusMenuItem) -> Void
     let hover: (StatusMenuItem, Bool) -> Void
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let back: () -> Void
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -1228,7 +1244,6 @@ private struct StatusPopoverContent: View {
         .seasonalDecoration(seasonal.visibleEffects)
         .clipShape(.rect(cornerRadius: KlavomovaStyle.panelRadius))
         .tint(KlavomovaStyle.accent)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.24), value: layout.page)
     }
 
     @ViewBuilder private var page: some View {
@@ -1247,7 +1262,7 @@ private struct StatusPopoverContent: View {
             ResourceDashboardView(
                 enabled: monitor.enabled, sample: monitor.latest, pressure: monitor.pressure,
                 diskRates: monitor.diskRates, history: monitor.history, timestamp: monitor.timestamp,
-                setEnabled: { monitor.setEnabled($0, for: $1) }, back: { layout.page = .menu }
+                setEnabled: { monitor.setEnabled($0, for: $1) }, back: back
             )
             .padding(14)
             .transition(.blurReplace)
@@ -1319,7 +1334,13 @@ private struct SettingsContent: View {
             version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
             perform: perform
         )
-        .scrollEdgeEffectStyle(.soft, for: .top)
+        // Scrolled content must not show through the title bar: cut it at the safe area with a short fade.
+        .mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 12)
+                Color.black
+            }
+        }
         .background {
             WindowBackdrop()
                 .ignoresSafeArea()
