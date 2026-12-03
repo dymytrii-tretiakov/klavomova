@@ -22,13 +22,15 @@ OUT = ROOT / "assets" / "renders" / "sound-mockup-30s.m4a"
 
 # Target peak in dBFS per role, before the final loudness pass.
 PEAK = {
-    "key": -10, "space": -9, "word_replaced": -6, "layout_flip": -9,
-    "suggestion_open": -7, "suggestion_close": -9, "hotkey": -9,
-    "confirm": -7, "mouse_click": -9, "panel_open": -8, "transition": -14,
-    "rings_fill": -10, "cleaning_dark": -5, "unlock_letter": -8,
-    "end_chime": -6, "toggle": -9, "sparkle": -10,
+    "key": -10, "space": -9, "word_replaced": -12, "layout_flip": -10,
+    "suggestion_open": -11, "suggestion_close": -9, "hotkey": -10,
+    "confirm": -11, "mouse_click": -11, "panel_open": -12, "transition": -14,
+    "rings_fill": -11, "cleaning_dark": -6.5, "unlock_letter": -10,
+    "end_chime": -12, "toggle": -9, "sparkle": -10,
 }
 MUSIC_GAIN_DB = -8  # music sits as a bed under the effects, see PLAN.md "Audio mix"
+SFX_GAIN_DB = -4  # one trim for all effects; -4 keeps them present but soft
+TARGET_LUFS = -16
 
 
 def typing(start, text, rng):
@@ -93,7 +95,7 @@ def main():
             peaks[path] = max_volume(path)
         inputs += ["-i", str(path)]
         rate = pick.get("rate", 1.0) * opt.get("rate", 1.0)
-        gain = PEAK[role] - peaks[path] + opt.get("gain", 0)
+        gain = PEAK[role] - peaks[path] + opt.get("gain", 0) + SFX_GAIN_DB
         trim = f"atrim=start={pick.get('start', 0)}" + (f":duration={pick['length']}" if "length" in pick else "")
         f = [f"[{n}:a]aformat=sample_rates=48000:channel_layouts=stereo", trim, "asetpts=PTS-STARTPTS"]
         if rate != 1.0:
@@ -101,13 +103,21 @@ def main():
         f += [f"volume={gain:.1f}dB", f"adelay={int(t * 1000)}:all=1"]
         chains.append(",".join(f) + f"[e{n}]")
     mix = "[m]" + "".join(f"[e{n}]" for n in range(1, len(events) + 1))
-    chains.append(f"{mix}amix=inputs={len(events) + 1}:normalize=0:duration=first,"
-                  "alimiter=limit=0.89,loudnorm=I=-16:TP=-1.5:LRA=11[out]")
+    chains.append(f"{mix}amix=inputs={len(events) + 1}:normalize=0:duration=first[out]")
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    cmd = ["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ";".join(chains),
-           "-map", "[out]", "-t", "30", "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-ac", "2", str(OUT)]
-    subprocess.run(cmd, check=True)
-    print(f"{len(events)} sound events -> {OUT}")
+    premaster = OUT.with_suffix(".premaster.wav")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ";".join(chains),
+                    "-map", "[out]", "-t", "30", "-c:a", "pcm_f32le", str(premaster)], check=True)
+    # Master with one static gain, so the balance set above survives (dynamic loudnorm rides the gain).
+    err = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(premaster), "-af", "ebur128", "-f", "null", "-"],
+                         capture_output=True, text=True).stderr
+    integrated = float(re.findall(r"I:\s+(-?[\d.]+) LUFS", err)[-1])
+    gain = TARGET_LUFS - integrated
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(premaster),
+                    "-af", f"volume={gain:.2f}dB,alimiter=limit=0.84:level=false",
+                    "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-ac", "2", str(OUT)], check=True)
+    premaster.unlink()
+    print(f"{len(events)} sound events, master gain {gain:+.1f} dB -> {OUT}")
 
 
 if __name__ == "__main__":

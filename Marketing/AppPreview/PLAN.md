@@ -182,7 +182,7 @@ Apple's own system sounds are not used: their licence for marketing use was not 
 - Final master −16 LUFS integrated, true peak −1 dBTP, AAC 256 kbps stereo 48 kHz.
 - The cut must also read with the sound off: every point is in a caption.
 
-The first picks per role are in [sfx.json](sfx.json), chosen by measured length, level and tone balance rather than by ear. `python3 -I edit/sound_mockup.py` renders `assets/renders/sound-mockup-30s.m4a`: the music window plus 56 effects at the planned scene times. In that mix the music bed sits at −8 dB, effect peaks sit 3–7 dB above the bed's peaks, and the master measures −15.4 LUFS with a −1.3 dBFS peak. Keystroke times are placeholders until a real take's driver log replaces them.
+The first picks per role are in [sfx.json](sfx.json), chosen by measured length, level and tone balance rather than by ear. `python3 -I edit/sound_mockup.py` renders `assets/renders/sound-mockup-30s.m4a`: the music window plus 56 effects at the planned scene times. In that mix the music bed sits at −8 dB, and effects are kept soft: their peaks sit 2.5–4.5 dB above the bed's peaks, with the end chime at about 6 dB over the music's final hit. The master uses one static gain to −16 LUFS and a limiter (−1.2 dBFS peak). A dynamic `loudnorm` is not used, because it rides the gain and undoes the balance. Keystroke times are placeholders until a real take's driver log replaces them.
 
 ## Files to come
 
