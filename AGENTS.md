@@ -32,6 +32,7 @@
 - `KeySwitchPlatform` implements the ports using macOS APIs. It depends on Core and owns permissions, system callbacks and resource lifetimes.
 - `KeySwitchUI` depends on Core. Use native SwiftUI controls, native Liquid Glass, visible keyboard focus and explicit accessibility labels. Keep business rules out of views.
 - Liquid Glass: one glass layer per surface, plain fills and highlights on top of it; glass buttons only on windows that are not glass themselves. Animate navigation inside an open panel, never the act of opening it.
+- Seasonal icons: every menu bar state has a `MenuBarIconSeasonal*` twin in `Design/`, and `BrandMark` draws the snow cap over the app icon at run time. The calendar picks the set (`MacSeasonalPreferences.isAvailable`); a new menu bar state needs both drawings.
 - Add a dependency or target when it enforces a real boundary. Add shared helpers when there is a concrete reuse case.
 
 ## Project skills

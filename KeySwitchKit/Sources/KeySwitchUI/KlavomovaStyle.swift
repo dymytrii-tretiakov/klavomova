@@ -38,12 +38,114 @@ struct BrandGlyph: View {
     private static let canvasScale: CGFloat = 1024 / 824
 
     var body: some View {
+        // Read so the mark is drawn again when the season dresses or undresses the icon.
+        let _ = BrandMark.shared.isSeasonal
         Image(nsImage: NSApplication.shared.applicationIconImage)
             .resizable()
             .interpolation(.high)
             .frame(width: size * Self.canvasScale, height: size * Self.canvasScale)
             .frame(width: size, height: size)
             .accessibilityHidden(true)
+    }
+}
+
+/// Dresses the app's icon for the season: a cap of snow on the key. Whatever the running app draws with its icon
+/// follows — the mark in its windows, alerts, the About panel. The icon Finder and notifications show is read from
+/// the signed bundle and stays as shipped.
+@MainActor
+@Observable
+public final class BrandMark {
+    public static let shared = BrandMark()
+
+    public private(set) var isSeasonal = false
+
+    public func setSeasonal(_ seasonal: Bool) {
+        guard seasonal != isSeasonal else { return }
+        // Clearing the image hands the bundle's own icon back.
+        NSApplication.shared.applicationIconImage = seasonal
+            ? Self.capped(NSApplication.shared.applicationIconImage) : nil
+        isSeasonal = seasonal
+    }
+
+    /// The icon with snow lying on its top edge. Drawn on demand, so it stays sharp at every size.
+    static func capped(_ icon: NSImage) -> NSImage {
+        NSImage(size: NSSize(width: 1024, height: 1024), flipped: true) { canvas in
+            icon.draw(in: canvas, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            let margin = canvas.width * 100 / 1024
+            let cap = snowCap(on: canvas.insetBy(dx: margin, dy: margin))
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+
+            // The snow shades the icon under it, and nothing beside it: the shadow is kept inside the icon's shape.
+            let shape = canvas.insetBy(dx: margin, dy: margin)
+            context.saveGState()
+            context.addPath(CGPath(
+                roundedRect: shape, cornerWidth: shape.width * 0.225, cornerHeight: shape.width * 0.225, transform: nil
+            ))
+            context.clip()
+            context.setShadow(
+                offset: CGSize(width: 0, height: canvas.height * 0.014), blur: canvas.height * 0.03,
+                color: CGColor(gray: 0, alpha: 0.32)
+            )
+            context.addPath(cap)
+            context.setFillColor(CGColor(gray: 1, alpha: 1))
+            context.fillPath()
+            context.restoreGState()
+
+            context.addPath(cap)
+            context.setFillColor(CGColor(gray: 1, alpha: 1))
+            context.fillPath()
+
+            // Cold shade gathering towards the underside gives the snow some body.
+            context.saveGState()
+            context.addPath(cap)
+            context.clip()
+            let box = cap.boundingBoxOfPath
+            if let shade = CGGradient(
+                colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
+                colors: [
+                    CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1),
+                    CGColor(srgbRed: 0.8, green: 0.89, blue: 1, alpha: 1),
+                ] as CFArray,
+                locations: [0.45, 1]
+            ) {
+                context.drawLinearGradient(
+                    shade, start: CGPoint(x: box.midX, y: box.minY), end: CGPoint(x: box.midX, y: box.maxY),
+                    options: []
+                )
+            }
+            // A faint cold rim, so the cap keeps its outline on a white window. Half of the line falls outside the
+            // clip.
+            context.addPath(cap)
+            context.setStrokeColor(CGColor(srgbRed: 0.5, green: 0.64, blue: 0.86, alpha: 0.5))
+            context.setLineWidth(canvas.width * 0.012)
+            context.strokePath()
+            context.restoreGState()
+            return true
+        }
+    }
+
+    /// Snow on the top edge of the icon shape `shape`, in a canvas whose y axis points down: two mounds rising a
+    /// little above the edge, hanging over both rounded corners, with an uneven underside.
+    static func snowCap(on shape: CGRect) -> CGPath {
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: shape.minX + x * shape.width, y: shape.minY + y * shape.height)
+        }
+        let curves: [(CGFloat, CGFloat, CGFloat, CGFloat, CGFloat, CGFloat)] = [
+            (-0.08, 0.06, -0.02, -0.025, 0.10, -0.03), (0.17, -0.085, 0.36, -0.1, 0.48, -0.065),
+            (0.60, -0.1, 0.80, -0.085, 0.89, -0.03), (1.02, -0.025, 1.08, 0.06, 1.035, 0.125),
+            (0.99, 0.18, 0.89, 0.19, 0.84, 0.148), (0.79, 0.105, 0.72, 0.11, 0.67, 0.143),
+            (0.61, 0.182, 0.46, 0.182, 0.40, 0.14), (0.35, 0.105, 0.28, 0.1, 0.23, 0.143),
+            (0.17, 0.195, 0.03, 0.187, -0.035, 0.125),
+        ]
+        let path = CGMutablePath()
+        path.move(to: point(-0.035, 0.125))
+        for curve in curves {
+            path.addCurve(
+                to: point(curve.4, curve.5), control1: point(curve.0, curve.1), control2: point(curve.2, curve.3)
+            )
+        }
+        path.closeSubpath()
+        return path
     }
 }
 

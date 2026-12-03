@@ -41,10 +41,13 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
     /// Where the open panel hangs from. Kept while it is open so a changing status item width cannot move it.
     private var statusPopoverAnchor: NSRect?
     private lazy var resources = MacResourceMonitor { [weak self] in self?.updateStatusButton() }
-    private lazy var menuBarIcons: [StatusIcon: NSImage] = {
+    private lazy var menuBarIcons = Self.menuBarIcons(named: "MenuBarIcon")
+    /// The same four states under a snow cap. Both sets ship in the bundle, so the calendar alone swaps them.
+    private lazy var seasonalMenuBarIcons = Self.menuBarIcons(named: "MenuBarIconSeasonal")
+    private static func menuBarIcons(named prefix: String) -> [StatusIcon: NSImage] {
         let names: [StatusIcon: String] = [
-            .idle: "MenuBarIcon", .suggestion: "MenuBarIconSuggestion",
-            .paused: "MenuBarIconPaused", .accessRequired: "MenuBarIconAccess",
+            .idle: prefix, .suggestion: prefix + "Suggestion",
+            .paused: prefix + "Paused", .accessRequired: prefix + "Access",
         ]
         return names.compactMapValues { name in
             guard let url = Bundle.main.url(forResource: name, withExtension: "svg"),
@@ -53,13 +56,17 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
             image.size = NSSize(width: 16, height: 16)
             return image
         }
-    }()
+    }
     private var statusIcon: StatusIcon {
         StatusIcon(
             access: inputAccess.currentAccess(), isPaused: preferences.isPaused, hasSuggestion: suggestion != nil
         )
     }
-    private var menuBarIcon: NSImage? { menuBarIcons[statusIcon] ?? menuBarIcons[.idle] }
+    private var menuBarIcon: NSImage? { menuBarIcon(for: statusIcon) }
+    private func menuBarIcon(for state: StatusIcon) -> NSImage? {
+        let dressed = seasonal.isAvailable ? seasonalMenuBarIcons[state] : nil
+        return dressed ?? menuBarIcons[state] ?? menuBarIcons[.idle]
+    }
     private var accessPoll: Timer?
     private var settingsWindow: NSWindow?
     private var settingsOrigin: NSRunningApplication?
@@ -131,6 +138,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
     private func refreshSeason() {
         let wasAvailable = seasonal.isAvailable
         seasonal.refreshSeason()
+        BrandMark.shared.setSeasonal(seasonal.isAvailable)
         if seasonal.isAvailable != wasAvailable { updateStatusButton() }
         refreshMenu()
         seasonalOverlay.update(effects: seasonal.visibleEffects)
@@ -255,6 +263,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
                 presentSeasonIntro()
             }
         }
+        BrandMark.shared.setSeasonal(seasonal.isAvailable)
         seasonalOverlay.update(effects: seasonal.visibleEffects)
         announceSeason()
         Task { @MainActor [weak self] in
@@ -580,6 +589,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
             navigatePopover(to: .resources)
         case .seasonPreview:
             seasonal.setPreviewing(!seasonal.isPreviewing)
+            BrandMark.shared.setSeasonal(seasonal.isAvailable)
             refreshMenu()
             updateStatusButton()
             seasonalOverlay.update(effects: seasonal.visibleEffects)
@@ -1045,7 +1055,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         case .suggestion: String(localized: "Klavomova, correction available")
         case .idle: String(localized: "Klavomova")
         }
-        let icon = menuBarIcons[state] ?? menuBarIcons[.idle]
+        let icon = menuBarIcon(for: state)
         pollAccess(state == .accessRequired)
         guard let button = statusItem?.button else { return }
         let metrics = ResourceIndicator.allCases.filter { resources.enabled.contains($0) }.map { indicator in

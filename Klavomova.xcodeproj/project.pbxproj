@@ -13,6 +13,10 @@
 		000000000000000100000054 /* MenuBarIconAccess.svg in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000053 /* MenuBarIconAccess.svg */; };
 		000000000000000100000056 /* MenuBarIconPaused.svg in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000055 /* MenuBarIconPaused.svg */; };
 		000000000000000100000058 /* MenuBarIconSuggestion.svg in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000057 /* MenuBarIconSuggestion.svg */; };
+		000000000000000100000081 /* MenuBarIconSeasonal.svg in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000080 /* MenuBarIconSeasonal.svg */; };
+		000000000000000100000083 /* MenuBarIconSeasonalAccess.svg in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000082 /* MenuBarIconSeasonalAccess.svg */; };
+		000000000000000100000085 /* MenuBarIconSeasonalPaused.svg in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000084 /* MenuBarIconSeasonalPaused.svg */; };
+		000000000000000100000087 /* MenuBarIconSeasonalSuggestion.svg in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000086 /* MenuBarIconSeasonalSuggestion.svg */; };
 		000000000000000100000011 /* KlavomovaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000010 /* KlavomovaApp.swift */; };
 		000000000000000100000031 /* KeySwitchPlatform in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000100000030 /* KeySwitchPlatform */; };
 		000000000000000100000033 /* KeySwitchUI in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000100000032 /* KeySwitchUI */; };
@@ -25,6 +29,10 @@
 		000000000000000100000053 /* MenuBarIconAccess.svg */ = {isa = PBXFileReference; lastKnownFileType = image.svg; path = Design/MenuBarIconAccess.svg; sourceTree = "<group>"; };
 		000000000000000100000055 /* MenuBarIconPaused.svg */ = {isa = PBXFileReference; lastKnownFileType = image.svg; path = Design/MenuBarIconPaused.svg; sourceTree = "<group>"; };
 		000000000000000100000057 /* MenuBarIconSuggestion.svg */ = {isa = PBXFileReference; lastKnownFileType = image.svg; path = Design/MenuBarIconSuggestion.svg; sourceTree = "<group>"; };
+		000000000000000100000080 /* MenuBarIconSeasonal.svg */ = {isa = PBXFileReference; lastKnownFileType = image.svg; path = Design/MenuBarIconSeasonal.svg; sourceTree = "<group>"; };
+		000000000000000100000082 /* MenuBarIconSeasonalAccess.svg */ = {isa = PBXFileReference; lastKnownFileType = image.svg; path = Design/MenuBarIconSeasonalAccess.svg; sourceTree = "<group>"; };
+		000000000000000100000084 /* MenuBarIconSeasonalPaused.svg */ = {isa = PBXFileReference; lastKnownFileType = image.svg; path = Design/MenuBarIconSeasonalPaused.svg; sourceTree = "<group>"; };
+		000000000000000100000086 /* MenuBarIconSeasonalSuggestion.svg */ = {isa = PBXFileReference; lastKnownFileType = image.svg; path = Design/MenuBarIconSeasonalSuggestion.svg; sourceTree = "<group>"; };
 		000000000000000000000120 /* Klavomova.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Klavomova.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		000000000000000100000010 /* KlavomovaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KlavomovaApp.swift; sourceTree = "<group>"; };
 		000000000000000100000012 /* Configuration/Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Configuration/Base.xcconfig; sourceTree = "<group>"; };
@@ -53,6 +61,10 @@
 				000000000000000100000053 /* MenuBarIconAccess.svg */,
 				000000000000000100000055 /* MenuBarIconPaused.svg */,
 				000000000000000100000057 /* MenuBarIconSuggestion.svg */,
+				000000000000000100000080 /* MenuBarIconSeasonal.svg */,
+				000000000000000100000082 /* MenuBarIconSeasonalAccess.svg */,
+				000000000000000100000084 /* MenuBarIconSeasonalPaused.svg */,
+				000000000000000100000086 /* MenuBarIconSeasonalSuggestion.svg */,
 				000000000000000100000004 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -138,6 +150,10 @@
 				000000000000000100000054 /* MenuBarIconAccess.svg in Resources */,
 				000000000000000100000056 /* MenuBarIconPaused.svg in Resources */,
 				000000000000000100000058 /* MenuBarIconSuggestion.svg in Resources */,
+				000000000000000100000081 /* MenuBarIconSeasonal.svg in Resources */,
+				000000000000000100000083 /* MenuBarIconSeasonalAccess.svg in Resources */,
+				000000000000000100000085 /* MenuBarIconSeasonalPaused.svg in Resources */,
+				000000000000000100000087 /* MenuBarIconSeasonalSuggestion.svg in Resources */,
 				000000000000000100000061 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
