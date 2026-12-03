@@ -597,8 +597,12 @@ public struct CleaningScreen: View {
         isSettled = false
         endedAt = .now
         withAnimation(.easeIn(duration: ending == .unlocked ? 0.38 : 0.22)) { leaves = true }
-        // The desktop comes back out of focus and sharpens last.
-        withAnimation(.easeInOut(duration: 0.5).delay(ending == .unlocked ? 0.45 : 0.2)) { frost = 0 }
+        // The desktop comes back out of focus and sharpens last. The frost layer has just been put back, so it
+        // must first appear at full strength: a change in this same update would insert it already cleared.
+        Task {
+            try? await Task.sleep(for: .milliseconds(ending == .unlocked ? 450 : 200))
+            withAnimation(.easeInOut(duration: 0.5)) { frost = 0 }
+        }
     }
 
     private var remainingSeconds: Int {
