@@ -149,7 +149,7 @@ Automatic correction is off by default and can be turned on in Settings. Cleanin
 ## Open
 
 - Screenshots (2880 × 1800) and app previews: parked with [the app preview plan](../AppPreview/PLAN.md).
-- App Sandbox: required for the Mac App Store and TestFlight, unverified for event taps and Accessibility replacement. The text above describes the current non-sandboxed build.
+- App Sandbox: required for the Mac App Store and TestFlight, and incompatible with LayoutFlip. A sandboxed build tried on 2026-12-03 could not read the focused field of other apps through Accessibility, so neither replacement nor its checks ran. LayoutFlip ships outside the Mac App Store, signed with Developer ID and notarized; the store texts above stay for reference.
 - App Accessibility labels: not filled; needs a manual check of VoiceOver, Voice Control and the other criteria first.
 - Review contact (name, email, phone) is entered in App Store Connect only, not stored here.
 - Paid Apps Agreement, tax and banking: account holder's task in App Store Connect → Business.
