@@ -8,7 +8,7 @@ import Testing
 @MainActor
 @Test
 func pauseAndTheLastRegisteredShortcutAreRestoredFromPreferences() throws {
-    let domain = "app.klavomova.tests.keyboard." + UUID().uuidString
+    let domain = "app.layoutflip.tests.keyboard." + UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: domain))
     defer { defaults.removePersistentDomain(forName: domain) }
     let settings = MacLayoutKeyboardPreferences(defaults: defaults)
@@ -31,7 +31,7 @@ func pauseAndTheLastRegisteredShortcutAreRestoredFromPreferences() throws {
 @MainActor
 @Test
 func automaticReplacementDefaultsToOffAndPersistsBothStates() throws {
-    let domain = "app.klavomova.tests.keyboard." + UUID().uuidString
+    let domain = "app.layoutflip.tests.keyboard." + UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: domain))
     defer { defaults.removePersistentDomain(forName: domain) }
     let settings = MacLayoutKeyboardPreferences(defaults: defaults)

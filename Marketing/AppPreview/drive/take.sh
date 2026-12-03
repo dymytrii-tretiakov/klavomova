@@ -2,15 +2,15 @@
 # Records one take: screen video with wall-clock timestamps plus the driver's event log.
 #
 # Usage (from Marketing/AppPreview):
-#   drive/take.sh prepare <en|uk> [--season 2027-01-01]  launch the demo Klavomova and TextEdit
+#   drive/take.sh prepare <en|uk> [--season 2027-01-01]  launch the demo LayoutFlip and TextEdit
 #   drive/take.sh scene <1-7|all> <en|uk>                 record the scene(s) into assets/takes/
-#   drive/take.sh restore                                 quit the demo Klavomova
+#   drive/take.sh restore                                 quit the demo LayoutFlip
 #
 # The app that runs this script needs Accessibility (driver) and Screen Recording (ffmpeg).
 set -euo pipefail
 cd "${0:A:h}/.."
 
-APP="${KLAVOMOVA_APP:-$(ls -d ~/Library/Developer/Xcode/DerivedData/Klavomova-*/Build/Products/Debug/Klavomova.app 2>/dev/null | head -1)}"
+APP="${LAYOUTFLIP_APP:-$(ls -d ~/Library/Developer/Xcode/DerivedData/LayoutFlip-*/Build/Products/Debug/LayoutFlip.app 2>/dev/null | head -1)}"
 BIN=assets/bin/drive
 mkdir -p assets/bin assets/takes
 if [[ ! -x $BIN || drive/Driver.swift -nt $BIN ]]; then
@@ -19,7 +19,7 @@ fi
 
 case "${1:-}" in
   prepare)
-    [[ -d $APP ]] || { echo "Debug build not found; build the Klavomova scheme first or set KLAVOMOVA_APP" >&2; exit 1; }
+    [[ -d $APP ]] || { echo "Debug build not found; build the LayoutFlip scheme first or set LAYOUTFLIP_APP" >&2; exit 1; }
     $BIN prepare --lang "${2:?lang}" --app "$APP" "${@:3}"
     ;;
   restore)

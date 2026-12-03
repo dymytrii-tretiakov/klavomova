@@ -1,7 +1,7 @@
 import Foundation
 import UserNotifications
 
-/// Everything Klavomova posts to Notification Center. One object, because the center has one delegate.
+/// Everything LayoutFlip posts to Notification Center. One object, because the center has one delegate.
 @MainActor
 public final class MacUserNotifications: NSObject, UNUserNotificationCenterDelegate {
     private let center: UNUserNotificationCenter
@@ -40,7 +40,7 @@ public final class MacUserNotifications: NSObject, UNUserNotificationCenterDeleg
             enqueue: {
                 let content = UNMutableNotificationContent()
                 content.title = String(localized: "Garland and snow are available")
-                content.body = String(localized: "Turn them on in the Klavomova menu.")
+                content.body = String(localized: "Turn them on in the LayoutFlip menu.")
                 // A fixed identifier replaces an earlier copy instead of stacking a second one.
                 try await self.center.add(UNNotificationRequest(
                     identifier: Self.seasonIdentifier, content: content, trigger: nil

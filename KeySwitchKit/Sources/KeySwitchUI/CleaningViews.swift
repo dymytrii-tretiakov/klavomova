@@ -27,7 +27,7 @@ public struct CleaningSetupView: View {
                 .font(.system(size: 30, weight: .medium))
                 .foregroundStyle(.white)
                 .frame(width: 68, height: 68)
-                .background(KlavomovaStyle.brandGradient, in: .circle)
+                .background(LayoutFlipStyle.brandGradient, in: .circle)
                 .overlay(alignment: .topTrailing) {
                     Image(systemName: "sparkles")
                         .font(.system(size: 20, weight: .semibold))
@@ -77,7 +77,7 @@ public struct CleaningSetupView: View {
                     Text("Start Cleaning").fontWeight(.semibold).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
-                .tint(KlavomovaStyle.accent)
+                .tint(LayoutFlipStyle.accent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isStarting)
             }
@@ -108,7 +108,7 @@ public struct CleaningSetupView: View {
                 .frame(maxWidth: .infinity, minHeight: 52)
                 .contentShape(.rect(cornerRadius: 16))
                 .glassEffect(
-                    .regular.tint(selected ? KlavomovaStyle.accent : nil).interactive(), in: .rect(cornerRadius: 16)
+                    .regular.tint(selected ? LayoutFlipStyle.accent : nil).interactive(), in: .rect(cornerRadius: 16)
                 )
         }
         .buttonStyle(.plain)

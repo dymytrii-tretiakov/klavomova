@@ -9,7 +9,7 @@
 /* Begin PBXBuildFile section */
 		000000000000000100000061 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000060 /* Localizable.xcstrings */; };
 		000000000000000100000051 /* MenuBarIcon.svg in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000050 /* MenuBarIcon.svg */; };
-		000000000000000100000071 /* Klavomova.icon in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000070 /* Klavomova.icon */; };
+		000000000000000100000071 /* LayoutFlip.icon in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000070 /* LayoutFlip.icon */; };
 		000000000000000100000054 /* MenuBarIconAccess.svg in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000053 /* MenuBarIconAccess.svg */; };
 		000000000000000100000056 /* MenuBarIconPaused.svg in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000055 /* MenuBarIconPaused.svg */; };
 		000000000000000100000058 /* MenuBarIconSuggestion.svg in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000057 /* MenuBarIconSuggestion.svg */; };
@@ -17,7 +17,7 @@
 		000000000000000100000083 /* MenuBarIconSeasonalAccess.svg in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000082 /* MenuBarIconSeasonalAccess.svg */; };
 		000000000000000100000085 /* MenuBarIconSeasonalPaused.svg in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000084 /* MenuBarIconSeasonalPaused.svg */; };
 		000000000000000100000087 /* MenuBarIconSeasonalSuggestion.svg in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000086 /* MenuBarIconSeasonalSuggestion.svg */; };
-		000000000000000100000011 /* KlavomovaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000010 /* KlavomovaApp.swift */; };
+		000000000000000100000011 /* LayoutFlipApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000010 /* LayoutFlipApp.swift */; };
 		000000000000000100000031 /* KeySwitchPlatform in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000100000030 /* KeySwitchPlatform */; };
 		000000000000000100000033 /* KeySwitchUI in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000100000032 /* KeySwitchUI */; };
 /* End PBXBuildFile section */
@@ -25,7 +25,7 @@
 /* Begin PBXFileReference section */
 		000000000000000100000060 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		000000000000000100000050 /* MenuBarIcon.svg */ = {isa = PBXFileReference; lastKnownFileType = image.svg; path = Design/MenuBarIcon.svg; sourceTree = "<group>"; };
-		000000000000000100000070 /* Klavomova.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = Design/Klavomova.icon; sourceTree = "<group>"; };
+		000000000000000100000070 /* LayoutFlip.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = Design/LayoutFlip.icon; sourceTree = "<group>"; };
 		000000000000000100000053 /* MenuBarIconAccess.svg */ = {isa = PBXFileReference; lastKnownFileType = image.svg; path = Design/MenuBarIconAccess.svg; sourceTree = "<group>"; };
 		000000000000000100000055 /* MenuBarIconPaused.svg */ = {isa = PBXFileReference; lastKnownFileType = image.svg; path = Design/MenuBarIconPaused.svg; sourceTree = "<group>"; };
 		000000000000000100000057 /* MenuBarIconSuggestion.svg */ = {isa = PBXFileReference; lastKnownFileType = image.svg; path = Design/MenuBarIconSuggestion.svg; sourceTree = "<group>"; };
@@ -33,8 +33,8 @@
 		000000000000000100000082 /* MenuBarIconSeasonalAccess.svg */ = {isa = PBXFileReference; lastKnownFileType = image.svg; path = Design/MenuBarIconSeasonalAccess.svg; sourceTree = "<group>"; };
 		000000000000000100000084 /* MenuBarIconSeasonalPaused.svg */ = {isa = PBXFileReference; lastKnownFileType = image.svg; path = Design/MenuBarIconSeasonalPaused.svg; sourceTree = "<group>"; };
 		000000000000000100000086 /* MenuBarIconSeasonalSuggestion.svg */ = {isa = PBXFileReference; lastKnownFileType = image.svg; path = Design/MenuBarIconSeasonalSuggestion.svg; sourceTree = "<group>"; };
-		000000000000000000000120 /* Klavomova.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Klavomova.app"; sourceTree = BUILT_PRODUCTS_DIR; };
-		000000000000000100000010 /* KlavomovaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KlavomovaApp.swift; sourceTree = "<group>"; };
+		000000000000000000000120 /* LayoutFlip.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "LayoutFlip.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000100000010 /* LayoutFlipApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutFlipApp.swift; sourceTree = "<group>"; };
 		000000000000000100000012 /* Configuration/Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Configuration/Base.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -54,10 +54,10 @@
 		000000000000000100000002 = {
 			isa = PBXGroup;
 			children = (
-				000000000000000100000003 /* Klavomova */,
+				000000000000000100000003 /* LayoutFlip */,
 				000000000000000100000012 /* Configuration/Base.xcconfig */,
 				000000000000000100000050 /* MenuBarIcon.svg */,
-				000000000000000100000070 /* Klavomova.icon */,
+				000000000000000100000070 /* LayoutFlip.icon */,
 				000000000000000100000053 /* MenuBarIconAccess.svg */,
 				000000000000000100000055 /* MenuBarIconPaused.svg */,
 				000000000000000100000057 /* MenuBarIconSuggestion.svg */,
@@ -69,19 +69,19 @@
 			);
 			sourceTree = "<group>";
 		};
-		000000000000000100000003 /* Klavomova */ = {
+		000000000000000100000003 /* LayoutFlip */ = {
 			isa = PBXGroup;
 			children = (
-				000000000000000100000010 /* KlavomovaApp.swift */,
+				000000000000000100000010 /* LayoutFlipApp.swift */,
 				000000000000000100000060 /* Localizable.xcstrings */,
 			);
-			path = "Klavomova";
+			path = "LayoutFlip";
 			sourceTree = "<group>";
 		};
 		000000000000000100000004 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				000000000000000000000120 /* Klavomova.app */,
+				000000000000000000000120 /* LayoutFlip.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -89,9 +89,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		000000000000000100000000 /* Klavomova */ = {
+		000000000000000100000000 /* LayoutFlip */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 000000000000000100000040 /* Build configuration list for PBXNativeTarget "Klavomova" */;
+			buildConfigurationList = 000000000000000100000040 /* Build configuration list for PBXNativeTarget "LayoutFlip" */;
 			buildPhases = (
 				000000000000000100000020 /* Sources */,
 				000000000000000100000021 /* Frameworks */,
@@ -101,13 +101,13 @@
 			);
 			dependencies = (
 			);
-			name = "Klavomova";
+			name = "LayoutFlip";
 			packageProductDependencies = (
 				000000000000000100000030 /* KeySwitchPlatform */,
 				000000000000000100000032 /* KeySwitchUI */,
 			);
-			productName = "Klavomova";
-			productReference = 000000000000000000000120 /* Klavomova.app */;
+			productName = "LayoutFlip";
+			productReference = 000000000000000000000120 /* LayoutFlip.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -118,7 +118,7 @@
 			attributes = {
 				LastUpgradeCheck = 2600;
 			};
-			buildConfigurationList = 000000000000000100000041 /* Build configuration list for PBXProject "Klavomova" */;
+			buildConfigurationList = 000000000000000100000041 /* Build configuration list for PBXProject "LayoutFlip" */;
 			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
@@ -135,7 +135,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				000000000000000100000000 /* Klavomova */,
+				000000000000000100000000 /* LayoutFlip */,
 			);
 		};
 /* End PBXProject section */
@@ -146,7 +146,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				000000000000000100000051 /* MenuBarIcon.svg in Resources */,
-				000000000000000100000071 /* Klavomova.icon in Resources */,
+				000000000000000100000071 /* LayoutFlip.icon in Resources */,
 				000000000000000100000054 /* MenuBarIconAccess.svg in Resources */,
 				000000000000000100000056 /* MenuBarIconPaused.svg in Resources */,
 				000000000000000100000058 /* MenuBarIconSuggestion.svg in Resources */,
@@ -165,7 +165,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				000000000000000100000011 /* KlavomovaApp.swift in Sources */,
+				000000000000000100000011 /* LayoutFlipApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -212,7 +212,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		000000000000000100000040 /* Build configuration list for PBXNativeTarget "Klavomova" */ = {
+		000000000000000100000040 /* Build configuration list for PBXNativeTarget "LayoutFlip" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				000000000000000100000042 /* Debug */,
@@ -221,7 +221,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		000000000000000100000041 /* Build configuration list for PBXProject "Klavomova" */ = {
+		000000000000000100000041 /* Build configuration list for PBXProject "LayoutFlip" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				000000000000000100000044 /* Debug */,

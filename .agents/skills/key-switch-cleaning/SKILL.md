@@ -1,9 +1,9 @@
 ---
 name: key-switch-cleaning
-description: Implement or review Klavomova Cleaning Mode, its macOS input filter, full-screen countdown, or typed unlock interaction.
+description: Implement or review LayoutFlip Cleaning Mode, its macOS input filter, full-screen countdown, or typed unlock interaction.
 ---
 
-# Klavomova Cleaning Mode
+# LayoutFlip Cleaning Mode
 
 - Treat the feature as temporary input suppression for cleaning the machine. Keep system session authentication under macOS.
 - Preserve the agreed defaults: a 60-second countdown with 30- and 120-second options, a dedicated screen, and the typed English word `unlock`. Complete the early exit on Return. Consume the command and its submission event internally. Neither audio capture nor speech recognition is part of the interaction.

@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Shared look of Klavomova surfaces: one glass layer per surface, plain content on top of it.
-public enum KlavomovaStyle {
+/// Shared look of LayoutFlip surfaces: one glass layer per surface, plain content on top of it.
+public enum LayoutFlipStyle {
     /// Violet of the app icon, lifted so it stays legible on glass in both appearances.
     public static let accent = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -194,14 +194,14 @@ struct LanguageBadge: View {
             .font(.system(size: size * 0.38, weight: .bold, design: .rounded))
             .foregroundStyle(isActive ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
             .frame(width: size, height: size)
-            .background(isActive ? AnyShapeStyle(KlavomovaStyle.accent) : AnyShapeStyle(Color.primary.opacity(0.1)), in: .circle)
+            .background(isActive ? AnyShapeStyle(LayoutFlipStyle.accent) : AnyShapeStyle(Color.primary.opacity(0.1)), in: .circle)
             .accessibilityHidden(true)
     }
 }
 
 extension View {
     /// Keyboard cursor drawn like the system focus ring. Shown only while the keyboard drives the surface.
-    func keyboardCursor(_ isVisible: Bool, radius: CGFloat = KlavomovaStyle.rowRadius) -> some View {
+    func keyboardCursor(_ isVisible: Bool, radius: CGFloat = LayoutFlipStyle.rowRadius) -> some View {
         overlay {
             if isVisible {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)

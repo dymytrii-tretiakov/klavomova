@@ -85,7 +85,7 @@ public struct StatusMenuView: View {
             }
             separator
             iconRow(.settings, "Settings…", symbol: "gearshape") { Keycap(title: "⌘,") }
-            iconRow(.quit, "Quit Klavomova", symbol: "power") { Keycap(title: "⌘Q") }
+            iconRow(.quit, "Quit LayoutFlip", symbol: "power") { Keycap(title: "⌘Q") }
         }
         .padding(6)
         .animation(.snappy(duration: 0.22), value: language)
@@ -95,7 +95,7 @@ public struct StatusMenuView: View {
     private var header: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
-                Text("Klavomova")
+                Text("LayoutFlip")
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
                 Group {
@@ -119,19 +119,19 @@ public struct StatusMenuView: View {
                 }
                 .toggleStyle(.switch)
                 .labelsHidden()
-                .tint(KlavomovaStyle.accent)
+                .tint(LayoutFlipStyle.accent)
             }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 7)
-        .background(menu.selected == .toggleCorrection ? KlavomovaStyle.hoverFill : .clear,
-                    in: .rect(cornerRadius: KlavomovaStyle.rowRadius))
+        .background(menu.selected == .toggleCorrection ? LayoutFlipStyle.hoverFill : .clear,
+                    in: .rect(cornerRadius: LayoutFlipStyle.rowRadius))
         .id(StatusMenuItem.toggleCorrection)
     }
 
     private var accessCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Allow Klavomova to read keyboard input and interact with other apps.")
+            Text("Allow LayoutFlip to read keyboard input and interact with other apps.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -148,7 +148,7 @@ public struct StatusMenuView: View {
             }
             .buttonStyle(.glassProminent)
             .controlSize(.large)
-            .tint(KlavomovaStyle.accent)
+            .tint(LayoutFlipStyle.accent)
             .keyboardCursor(menu.selected == .setUpAccess, radius: 16)
             .id(StatusMenuItem.setUpAccess)
         }
@@ -173,7 +173,7 @@ public struct StatusMenuView: View {
 
     private var separator: some View {
         Rectangle()
-            .fill(KlavomovaStyle.hairline)
+            .fill(LayoutFlipStyle.hairline)
             .frame(height: 1)
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
@@ -199,7 +199,7 @@ public struct StatusMenuView: View {
             if active {
                 Image(systemName: "checkmark")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(KlavomovaStyle.accent)
+                    .foregroundStyle(LayoutFlipStyle.accent)
                     .accessibilityHidden(true)
             }
         }
@@ -225,7 +225,7 @@ public struct StatusMenuView: View {
                 .toggleStyle(.switch)
                 .labelsHidden()
                 .controlSize(.small)
-                .tint(KlavomovaStyle.accent)
+                .tint(LayoutFlipStyle.accent)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
@@ -255,9 +255,9 @@ public struct StatusMenuView: View {
             }
             .padding(.horizontal, 8)
             .frame(minHeight: 38)
-            .background(menu.selected == item ? KlavomovaStyle.hoverFill : .clear,
-                        in: .rect(cornerRadius: KlavomovaStyle.rowRadius))
-            .contentShape(.rect(cornerRadius: KlavomovaStyle.rowRadius))
+            .background(menu.selected == item ? LayoutFlipStyle.hoverFill : .clear,
+                        in: .rect(cornerRadius: LayoutFlipStyle.rowRadius))
+            .contentShape(.rect(cornerRadius: LayoutFlipStyle.rowRadius))
         }
         .buttonStyle(.plain)
         .onHover { hover(item, $0) }
