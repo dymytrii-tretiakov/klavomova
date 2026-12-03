@@ -184,6 +184,9 @@ public struct CleaningScreen: View {
     @State private var showsHint = false
     @State private var leaves = false
     @State private var keyRowCenter = CGPoint.zero
+    /// Reduce Motion as it was when the cover opened. The curtain has two separate drawing paths, and switching
+    /// between them mid-session would drop the cover, so a change of the setting waits for the next cleaning.
+    @State private var isStill = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let coverTime = 1.25
@@ -205,8 +208,8 @@ public struct CleaningScreen: View {
                 curtain
                 content
                     .opacity(leaves ? 0 : 1)
-                    .scaleEffect(leaves && !reduceMotion ? (model.ending == .unlocked ? 1.14 : 0.9) : 1)
-                    .blur(radius: leaves && !reduceMotion ? 12 : 0)
+                    .scaleEffect(leaves && !isStill ? (model.ending == .unlocked ? 1.14 : 0.9) : 1)
+                    .blur(radius: leaves && !isStill ? 12 : 0)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .coordinateSpace(.named(Self.space))
@@ -221,7 +224,7 @@ public struct CleaningScreen: View {
     // MARK: Curtain
 
     @ViewBuilder private var curtain: some View {
-        if reduceMotion {
+        if isStill {
             Color.black.opacity(cover)
         } else if isSettled {
             // Nothing animates once the screen is covered: a flat fill costs nothing and cannot leak light.
@@ -558,7 +561,8 @@ public struct CleaningScreen: View {
     // MARK: Phases
 
     private func open() {
-        guard !reduceMotion else {
+        isStill = reduceMotion
+        guard !isStill else {
             withAnimation(.easeOut(duration: 0.3)) {
                 cover = 1
                 showsRing = true
@@ -586,7 +590,7 @@ public struct CleaningScreen: View {
     }
 
     private func close(_ ending: CleaningScreenModel.Ending) {
-        guard !reduceMotion else {
+        guard !isStill else {
             withAnimation(.easeIn(duration: 0.3)) {
                 cover = 0
                 leaves = true

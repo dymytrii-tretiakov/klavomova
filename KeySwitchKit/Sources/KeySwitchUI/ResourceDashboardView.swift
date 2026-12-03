@@ -127,8 +127,9 @@ public struct ResourceDashboardView: View {
             )
             .overlay {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    // Focus can sit on a tile that is not the selected one (Tab), so it is outlined on its own.
                     .strokeBorder(
-                        active ? indicator.color.opacity(focusedMetric == indicator ? 1 : 0.55) : .clear,
+                        focusedMetric == indicator ? indicator.color : (active ? indicator.color.opacity(0.55) : .clear),
                         lineWidth: focusedMetric == indicator ? 2 : 1
                     )
                     .allowsHitTesting(false)
