@@ -147,6 +147,34 @@ func detectsAChipRewriteBetweenSelectingAndReplacingTheWord() throws {
 }
 
 @Test
+func aWordThatMovedWhileSelectedIsNotLeftSelected() throws {
+    let candidate = LayoutCandidate(typed: "ghbdsn", alternate: "привіт")
+    let editor = ContextEditor("/review ghbdsn ")
+    let decision = LayoutDetection(candidate: candidate, typedLanguage: .english, action: .replace)
+    let replacement = try #require(LayoutReplacement(decision: decision, observedSelection: editor.caret))
+    guard case .verified(let context) = LayoutCorrectionContext.capture(
+        in: editor, candidate: candidate, observedSelection: editor.caret
+    ) else {
+        Issue.record("Expected an ordinary argument")
+        return
+    }
+
+    // The host folds the command into one attachment character as soon as the word is selected, so the word and
+    // its selection move six units to the left.
+    editor.onSelection = { [weak editor] in
+        editor?.onSelection = nil
+        editor?.contents = "\u{FFFC} ghbdsn "
+        editor?.caret = NSRange(location: 2, length: 6)
+    }
+    #expect(replacement.attempt(
+        in: editor, matching: context.target, isCurrent: { true },
+        isContextIntact: { context.matchesText(in: editor) }
+    ) == .skipped)
+    #expect(editor.writes.isEmpty)
+    #expect(editor.caret == NSRange(location: 9, length: 0))
+}
+
+@Test
 func anAccessibilityAttachmentInvalidatesAnUnchangedTextSnapshot() {
     let editor = ContextEditor("/review ghbdsn ")
     editor.objects = []

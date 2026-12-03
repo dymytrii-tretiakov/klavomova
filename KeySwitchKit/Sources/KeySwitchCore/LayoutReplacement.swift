@@ -135,32 +135,38 @@ public struct LayoutReplacement {
         let newCaret = NSRange(location: newCaretLocation, length: 0)
         let replacementRange = NSRange(location: wordStart, length: replacementLength + 1)
         let replacement = candidate.alternate + " "
-        func replacementIsVisible() -> (selection: NSRange, verified: Bool)? {
-            guard let selection = editor.selection() else { return nil }
-            let verified = [replacementWord, wordEnd, newCaret, caret, originalWord].contains(selection)
-                && editor.text(in: replacementRange)?.utf16.elementsEqual(replacement.utf16) == true
-            return (selection, verified)
+        func replacementIsWritten() -> Bool {
+            editor.text(in: replacementRange)?.utf16.elementsEqual(replacement.utf16) == true
         }
-        var written = replacementIsVisible()
+        var isWritten = replacementIsWritten()
         // An asynchronous host can still report the old text for a moment after accepting the write.
-        while written?.verified != true, wordIsIntact(), waitForEditor() {
-            written = replacementIsVisible()
+        while !isWritten, wordIsIntact(), waitForEditor() {
+            isWritten = replacementIsWritten()
         }
-        guard editor.isFocused(), let written, written.verified else { return .skipped }
-        // The word is gone, so the rollback has nothing left to restore.
+        guard isWritten else { return .skipped }
+        // The word is gone, so the rollback has nothing left to restore. From here on the only risk is a
+        // selection left on the corrected text, which the next keystroke would overwrite.
         finished = true
+        guard editor.isFocused() else { return .skipped }
 
-        // Some hosts leave the inserted text selected; the caret goes after the space even if new input arrived,
-        // because otherwise that input would overwrite the corrected word.
-        if written.selection != newCaret {
-            guard editor.selection() == written.selection,
-                  editor.select(newCaret), editor.isFocused() else { return .skipped }
-            var placed = editor.selection()
-            while placed != newCaret, placed == written.selection, waitForEditor() {
-                placed = editor.selection()
+        let after = editor.selection()
+        if after == newCaret { return .replaced }
+        if let after {
+            if after.length == 0 {
+                // A caret anywhere but at the end of the word or at its old place was moved by the user or the host.
+                guard after == wordEnd || after == caret else { return .skipped }
+            } else {
+                // Some hosts leave the inserted text selected. A selection that does not touch it is the user's.
+                guard NSIntersectionRange(after, replacementRange).length > 0 else { return .skipped }
             }
-            guard placed == newCaret else { return .skipped }
         }
+        // The caret goes after the space even if new input arrived or the selection could not be read.
+        guard editor.select(newCaret) else { return .skipped }
+        var placed = editor.selection()
+        while placed != newCaret, placed == after, waitForEditor() {
+            placed = editor.selection()
+        }
+        guard placed == newCaret else { return .skipped }
         return .replaced
     }
 
@@ -194,14 +200,27 @@ public struct LayoutReplacement {
     /// left selected. It also does not require the reported selection to be the word, because asynchronous hosts can
     /// still report the old caret while the word is selected. It only stays away when the word has changed (the
     /// user's keystroke or our write already landed, so the field is no longer ours to touch) or when the field
-    /// reports a collapsed caret somewhere else, which proves the word is no longer selected.
+    /// reports a collapsed caret somewhere else, which proves the word is no longer selected. A word that merely
+    /// moved while selected is released where it now is.
     private func restoreOriginalCaret(
         in editor: some LayoutTextEditing,
         caret: NSRange,
         isWordIntact: () -> Bool
     ) {
-        guard editor.isFocused(), isWordIntact() else { return }
-        if let selection = editor.selection(), selection.length == 0, selection != caret { return }
-        _ = editor.select(caret)
+        guard editor.isFocused() else { return }
+        let selection = editor.selection()
+        if isWordIntact() {
+            if let selection, selection.length == 0, selection != caret { return }
+            _ = editor.select(caret)
+            return
+        }
+        // The host can move the text in reaction to the selection itself, for example by folding a command before
+        // the word into a single attachment character. The word is then no longer where it was, but a selection
+        // that still holds exactly the typed word is still ours to release.
+        guard let selection, selection.length > 0,
+              editor.text(in: selection)?.utf16.elementsEqual(candidate.typed.utf16) == true else { return }
+        let end = selection.upperBound
+        let isFollowedBySpace = editor.text(in: NSRange(location: end, length: 1)) == " "
+        _ = editor.select(NSRange(location: isFollowedBySpace ? end + 1 : end, length: 0))
     }
 }
