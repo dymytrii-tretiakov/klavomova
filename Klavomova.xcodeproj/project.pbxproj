@@ -1,0 +1,204 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		000000000000000100000011 /* KlavomovaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000010 /* KlavomovaApp.swift */; };
+		000000000000000100000031 /* KeySwitchPlatform in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000100000030 /* KeySwitchPlatform */; };
+		000000000000000100000033 /* KeySwitchUI in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000100000032 /* KeySwitchUI */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		000000000000000000000120 /* Klavomova.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Klavomova.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000100000010 /* KlavomovaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KlavomovaApp.swift; sourceTree = "<group>"; };
+		000000000000000100000012 /* Configuration/Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Configuration/Base.xcconfig; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		000000000000000100000021 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				000000000000000100000031 /* KeySwitchPlatform in Frameworks */,
+				000000000000000100000033 /* KeySwitchUI in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		000000000000000100000002 = {
+			isa = PBXGroup;
+			children = (
+				000000000000000100000003 /* Klavomova */,
+				000000000000000100000012 /* Configuration/Base.xcconfig */,
+				000000000000000100000004 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		000000000000000100000003 /* Klavomova */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000100000010 /* KlavomovaApp.swift */,
+			);
+			path = "Klavomova";
+			sourceTree = "<group>";
+		};
+		000000000000000100000004 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000120 /* Klavomova.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		000000000000000100000000 /* Klavomova */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000100000040 /* Build configuration list for PBXNativeTarget "Klavomova" */;
+			buildPhases = (
+				000000000000000100000020 /* Sources */,
+				000000000000000100000021 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "Klavomova";
+			packageProductDependencies = (
+				000000000000000100000030 /* KeySwitchPlatform */,
+				000000000000000100000032 /* KeySwitchUI */,
+			);
+			productName = "Klavomova";
+			productReference = 000000000000000000000120 /* Klavomova.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		000000000000000100000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastUpgradeCheck = 2600;
+			};
+			buildConfigurationList = 000000000000000100000041 /* Build configuration list for PBXProject "Klavomova" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 000000000000000100000002;
+			packageReferences = (
+				000000000000000100000034 /* XCLocalSwiftPackageReference "KeySwitchKit" */,
+			);
+			productRefGroup = 000000000000000100000004 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				000000000000000100000000 /* Klavomova */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		000000000000000100000020 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				000000000000000100000011 /* KlavomovaApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		000000000000000100000042 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 000000000000000100000012 /* Configuration/Base.xcconfig */;
+			buildSettings = {
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = 4WYV4L7JJ8;
+				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		000000000000000100000043 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 000000000000000100000012 /* Configuration/Base.xcconfig */;
+			buildSettings = {
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 4WYV4L7JJ8;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		000000000000000100000044 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		000000000000000100000045 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		000000000000000100000040 /* Build configuration list for PBXNativeTarget "Klavomova" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000100000042 /* Debug */,
+				000000000000000100000043 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		000000000000000100000041 /* Build configuration list for PBXProject "Klavomova" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000100000044 /* Debug */,
+				000000000000000100000045 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		000000000000000100000034 /* XCLocalSwiftPackageReference "KeySwitchKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = KeySwitchKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		000000000000000100000030 /* KeySwitchPlatform */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 000000000000000100000034 /* XCLocalSwiftPackageReference "KeySwitchKit" */;
+			productName = KeySwitchPlatform;
+		};
+		000000000000000100000032 /* KeySwitchUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 000000000000000100000034 /* XCLocalSwiftPackageReference "KeySwitchKit" */;
+			productName = KeySwitchUI;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 000000000000000100000001 /* Project object */;
+}
