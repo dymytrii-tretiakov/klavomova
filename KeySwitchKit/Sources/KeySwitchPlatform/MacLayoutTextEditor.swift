@@ -84,6 +84,9 @@ struct MacLayoutTextEditor: LayoutTextEditing {
         if let automaticReplacement {
             // The Settings action may briefly wait for this cross-process write.
             guard AXUIElementSetMessagingTimeout(field, 0.05) == .success else { return false }
+            // The timeout is stored on the element, so without the reset it would also cut short the reads and the
+            // caret rollback that follow, and any later edit through the same element.
+            defer { AXUIElementSetMessagingTimeout(field, 0) }
             return automaticReplacement.permission.replaceIfEnabled(for: automaticReplacement.token, replace)
         }
         return replace()

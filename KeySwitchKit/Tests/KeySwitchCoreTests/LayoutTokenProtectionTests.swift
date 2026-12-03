@@ -92,7 +92,7 @@ func aChipInvalidatesTheOldContextEvenIfWordAndCaretStillMatch() throws {
     let replacement = try #require(LayoutReplacement(decision: decision, observedSelection: before.caret))
     #expect(replacement.verify(in: after) == .verified(context.target))
     #expect(replacement.attempt(
-        in: after, matching: context.target, isCurrent: { true }, canRestoreSelection: { true },
+        in: after, matching: context.target, isCurrent: { true },
         isContextIntact: { context.matchesText(in: after) }
     ) == .skipped)
     #expect(after.writes.isEmpty)
@@ -119,7 +119,7 @@ func anAdjacentChipIsABoundaryForANewPlainWord() throws {
         return
     }
     #expect(replacement.attempt(
-        in: editor, matching: context.target, isCurrent: { true }, canRestoreSelection: { true },
+        in: editor, matching: context.target, isCurrent: { true },
         isContextIntact: { context.matchesText(in: editor) }
     ) == .replaced)
     #expect(editor.contents == "\u{FFFC}привіт ")
@@ -140,7 +140,7 @@ func detectsAChipRewriteBetweenSelectingAndReplacingTheWord() throws {
 
     editor.onSelection = { [weak editor] in editor?.contents = "\u{FFFC}       ghbdsn " }
     #expect(replacement.attempt(
-        in: editor, matching: context.target, isCurrent: { true }, canRestoreSelection: { true },
+        in: editor, matching: context.target, isCurrent: { true },
         isContextIntact: { context.matchesText(in: editor) }
     ) == .skipped)
     #expect(editor.writes.isEmpty)
