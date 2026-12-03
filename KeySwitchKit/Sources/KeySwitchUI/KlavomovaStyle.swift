@@ -38,9 +38,8 @@ struct BrandGlyph: View {
     private static let canvasScale: CGFloat = 1024 / 824
 
     var body: some View {
-        // Read so the mark is drawn again when the season dresses or undresses the icon.
-        let _ = BrandMark.shared.isSeasonal
-        Image(nsImage: NSApplication.shared.applicationIconImage)
+        // Observed, so the mark is drawn again when the season dresses or undresses it.
+        Image(nsImage: BrandMark.shared.image)
             .resizable()
             .interpolation(.high)
             .frame(width: size * Self.canvasScale, height: size * Self.canvasScale)
@@ -59,13 +58,24 @@ public final class BrandMark {
 
     public private(set) var isSeasonal = false
 
+    /// The mark as the app's own views draw it.
+    public private(set) var image = BrandMark.plain
+
     public func setSeasonal(_ seasonal: Bool) {
         guard seasonal != isSeasonal else { return }
+        image = seasonal ? Self.capped(Self.plain) : Self.plain
         // Clearing the image hands the bundle's own icon back.
-        NSApplication.shared.applicationIconImage = seasonal
-            ? Self.capped(NSApplication.shared.applicationIconImage) : nil
+        NSApplication.shared.applicationIconImage = seasonal ? image : nil
         isSeasonal = seasonal
     }
+
+    /// The icon as the bundle ships it, read from the asset catalog. The system's icon cache is not asked: a stale
+    /// entry there answers with a blank placeholder (seen at 64 to 128 px for a rebuilt Debug bundle), and an image
+    /// drawn from it would keep the placeholder.
+    private static let plain: NSImage = {
+        let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleIconName") as? String
+        return name.flatMap { Bundle.main.image(forResource: $0) } ?? NSApplication.shared.applicationIconImage
+    }()
 
     /// The icon with snow lying on its top edge. Drawn on demand, so it stays sharp at every size.
     static func capped(_ icon: NSImage) -> NSImage {
