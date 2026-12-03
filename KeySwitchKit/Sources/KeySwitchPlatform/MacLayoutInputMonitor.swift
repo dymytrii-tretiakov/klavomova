@@ -717,6 +717,10 @@ private final class KeyboardEventTap: NSObject {
             observation
         )
         guard result == .replaced, isCurrent(), editor.isFocused() else { return }
+        // The host may have capitalized the word after the context was captured, so the undo records what the field
+        // holds now rather than what was expected.
+        let writtenRange = NSRange(location: context.target.wordRange.location, length: candidate.alternate.utf16.count)
+        let written = editor.text(in: writtenRange) ?? candidate.replacement(forFieldWord: context.target.fieldWord)
         let reference = LayoutFieldReference(element: editor.field)
         await MainActor.run {
             guard sameInput() else { return }
@@ -727,7 +731,7 @@ private final class KeyboardEventTap: NSObject {
             }
             explicitCorrection.record(
                 editor: undoEditor, pid: key.frontmostPID, range: context.target.wordRange, original: candidate.typed,
-                replacement: candidate.replacement(forFieldWord: context.target.fieldWord), source: key.layout
+                replacement: written, source: key.layout
             )
             guard isCurrent(), sourceIsUnchanged(key), let source = target.selectableSource() else { return }
             _ = TISSelectInputSource(source)

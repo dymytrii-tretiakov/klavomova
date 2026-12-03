@@ -20,13 +20,14 @@ extension LayoutCandidate {
     /// The keys are the only input between the start of the word and the space (the monitor resets on anything
     /// else), but the host can still rewrite the word on that space: automatic capitalization turns the first word of a
     /// sentence into `Ghbdsn`, and the system spelling correction, which sees a word typed in the wrong layout as a
-    /// typo, turns `ntrcn` into `nrtcn`. A rewrite is accepted when it keeps the first letter and is at most two edits
-    /// away from the typed word (one for words of up to three letters), so text the host did not derive from these
-    /// keys is still left alone.
+    /// typo, turns `ntrcn` into `nrtcn`. A rewrite is accepted when it keeps the first letter and the length and is at
+    /// most two edits away from the typed word (one for words of up to three letters). Keeping the length matters: the
+    /// word is found by scanning back to the previous boundary, so a longer word would take in letters that were in the
+    /// field before the typing started (a click after `n` followed by `ntrcn` leaves `nntrcn`).
     public func accepts(fieldWord word: String) -> Bool {
         if word.utf16.elementsEqual(typed.utf16) || word == Self.capitalizingFirst(typed) { return true }
         guard let first = word.first, let typedFirst = typed.first,
-              first.lowercased() == typedFirst.lowercased(),
+              first.lowercased() == typedFirst.lowercased(), word.count == typed.count,
               word.allSatisfy({ $0.isLetter || LayoutLanguage.apostrophes.contains($0) }) else { return false }
         let limit = typed.count <= 3 ? 1 : 2
         return Self.editDistance(Array(word.lowercased()), Array(typed.lowercased()), limit: limit) <= limit

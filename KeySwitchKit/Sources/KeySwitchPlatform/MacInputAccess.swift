@@ -4,12 +4,7 @@ import CoreGraphics
 import KeySwitchCore
 
 public struct MacInputAccess: InputAccessProviding {
-    private let defaults: UserDefaults
-    private static let requestedKeyPrefix = "inputAccessRequested."
-
-    public init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
+    public init() {}
 
     public func currentAccess() -> InputAccess {
         InputAccess(
@@ -18,16 +13,12 @@ public struct MacInputAccess: InputAccessProviding {
         )
     }
 
-    /// Asks macOS for the permission, and opens its System Settings pane when the system will not ask again.
+    /// Asks macOS for the permission and opens its System Settings pane.
     ///
-    /// macOS shows its own prompt, which also adds the app to the pane's list, only once per app identity. Every later
-    /// request returns silently, so without the pane the button would appear to do nothing. The pane is not opened on
-    /// the first request, where it would cover the system prompt.
+    /// macOS shows its own prompt, which also adds the app to the pane's list, only once per app identity, and every
+    /// later request returns silently. The app cannot tell which case it is in, so the pane always opens while the
+    /// permission is missing: on a first request it sits behind the system prompt, later it is the only way forward.
     public func request(_ permission: InputPermission) {
-        let key = Self.requestedKeyPrefix + Self.name(of: permission)
-        let wasRequested = defaults.bool(forKey: key)
-        defaults.set(true, forKey: key)
-
         let granted: Bool
         switch permission {
         case .inputMonitoring:
@@ -36,23 +27,12 @@ public struct MacInputAccess: InputAccessProviding {
             let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
             granted = AXIsProcessTrustedWithOptions([promptKey: true] as CFDictionary)
         }
-        guard wasRequested, !granted else { return }
-        openSettings(for: permission)
-    }
-
-    private func openSettings(for permission: InputPermission) {
+        guard !granted else { return }
         let pane = switch permission {
         case .inputMonitoring: "Privacy_ListenEvent"
         case .accessibility: "Privacy_Accessibility"
         }
         guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") else { return }
         NSWorkspace.shared.open(url)
-    }
-
-    private static func name(of permission: InputPermission) -> String {
-        switch permission {
-        case .inputMonitoring: "inputMonitoring"
-        case .accessibility: "accessibility"
-        }
     }
 }

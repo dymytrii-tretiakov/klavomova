@@ -30,7 +30,7 @@ func waitsForTheAlreadyObservedSpaceToAppear() throws {
     #expect(editor.content == "привіт ")
 }
 
-@Test(arguments: ["?ghbdsn ", "xghbdsn ", "hgbdsn ", "gh-dsn ", "ghbdsn\n"])
+@Test(arguments: ["?ghbdsn ", "xghbdsn ", "hgbdsn ", "gh-dsn ", "gghbdsn ", "Gghbdsn ", "ghbdsn\n"])
 func neverWritesAnUnverifiedWordOrTokenSuffix(content: String) throws {
     let caret = content.utf16.count
     let editor = TestLayoutEditor(content, caret: caret)
