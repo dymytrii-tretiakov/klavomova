@@ -12,6 +12,7 @@ public final class MacSeasonalPreferences {
     private let defaults: UserDefaults
     private let now: () -> Date
     private static let previewKey = "seasonalDecoration.preview"
+    private static let announcedKey = "seasonalDecoration.announcedSeason"
 
     public init(defaults: UserDefaults = .standard, allowsPreview: Bool = false, now: @escaping () -> Date = { .now }) {
         self.defaults = defaults
@@ -39,6 +40,18 @@ public final class MacSeasonalPreferences {
     /// Stored choices, shown by the switches while the effects are available.
     public var selectedEffects: Set<SeasonalEffect> {
         enabledEffects
+    }
+
+    /// The current season while the user has not been told about it yet. Nothing to tell once an effect is on,
+    /// and a preview is not a season.
+    public var seasonToAnnounce: Int? {
+        guard let season = SeasonalDecoration.season(on: now()), enabledEffects.isEmpty,
+              defaults.integer(forKey: Self.announcedKey) != season else { return nil }
+        return season
+    }
+
+    public func markAnnounced(season: Int) {
+        defaults.set(season, forKey: Self.announcedKey)
     }
 
     public func refreshSeason() {

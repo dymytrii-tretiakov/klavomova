@@ -531,6 +531,17 @@
         }
       }
     },
+    "Garland and snow are available": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Гірлянда і сніг уже доступні"
+          }
+        }
+      }
+    },
     "Granted": {
       "extractionState": "manual",
       "localizations": {
@@ -1387,6 +1398,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Спробуйте ще раз і введіть unlock."
+          }
+        }
+      }
+    },
+    "Turn them on in the Klavomova menu.": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Увімкніть їх у меню Klavomova."
           }
         }
       }

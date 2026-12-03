@@ -74,7 +74,9 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
     private var cleaningWindows: [NSWindow] = []
     private var cleaningScreen: CleaningScreenModel?
     private var notifyCleaningCompletion = false
-    private lazy var cleaningNotifications = MacCleaningNotifications()
+    // Created at launch: a click on a notification can only reach a delegate that already exists.
+    private let notifications = MacUserNotifications()
+    private var isAnnouncingSeason = false
     private lazy var cleaningInput = MacCleaningInputFilter(
         onProgress: { [weak self] in self?.cleaningScreen?.progress = $0 },
         onEnd: { [weak self] in self?.finishCleaning($0) }
@@ -125,6 +127,22 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         seasonal.refreshSeason()
         if seasonal.isAvailable != wasAvailable { updateStatusButton() }
         refreshMenu()
+        announceSeason()
+    }
+
+    /// Once per season, tells the user that the garland and the snow can be turned on.
+    /// `rehearsal` posts the same notification for a preview without using up the real one.
+    private func announceSeason(rehearsal: Bool = false) {
+        let season = seasonal.seasonToAnnounce
+        guard !isAnnouncingSeason, rehearsal || season != nil else { return }
+        isAnnouncingSeason = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let posted = await notifications.postSeasonalEffectsAvailable()
+            // A refusal is not remembered, so the news still arrives if notifications are allowed later.
+            if posted, !rehearsal, let season { seasonal.markAnnounced(season: season) }
+            isAnnouncingSeason = false
+        }
     }
 
     private func refreshMenu() {
@@ -180,6 +198,8 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         seasonObservers.append(NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.refreshSeason() } })
+        notifications.onOpenSeasonalEffects = { [weak self] in self?.showStatusPopover(.menu) }
+        announceSeason()
         updateShortcutTitle()
         registerShortcut(preferences.hotKey, saving: false)
         try? undoHotKey.register(LayoutHotKey(keyCode: UInt16(kVK_ANSI_Z), modifiers: [.control, .shift, .command]))
@@ -353,7 +373,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         let notify = notifyCleaningCompletion
         notifyCleaningCompletion = false
         if notify, reason == .expired || reason == .unlocked {
-            Task { @MainActor [weak self] in await self?.cleaningNotifications.postCompletion(for: reason) }
+            Task { @MainActor [weak self] in await self?.notifications.postCleaningCompletion(for: reason) }
         }
     }
 
@@ -500,6 +520,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
             seasonal.setPreviewing(!seasonal.isPreviewing)
             refreshMenu()
             updateStatusButton()
+            if seasonal.isPreviewing { announceSeason(rehearsal: true) }
         case .seasonal(let effect):
             seasonal.setEnabled(!seasonal.selectedEffects.contains(effect), for: effect)
         case .settings:

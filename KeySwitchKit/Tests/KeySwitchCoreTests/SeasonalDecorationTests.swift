@@ -29,3 +29,12 @@ struct SeasonalDecorationTests {
         #expect(SeasonalDecoration.isInSeason(on: end, in: west))
     }
 }
+
+@Test func aSeasonKeepsOneIdentityAcrossNewYear() throws {
+    let december = try Date("2026-12-18T00:00:00Z", strategy: .iso8601)
+    let january = try Date("2027-01-15T23:59:59Z", strategy: .iso8601)
+    let february = try Date("2027-02-01T12:00:00Z", strategy: .iso8601)
+    #expect(SeasonalDecoration.season(on: december, in: .gmt) == 2026)
+    #expect(SeasonalDecoration.season(on: january, in: .gmt) == 2026)
+    #expect(SeasonalDecoration.season(on: february, in: .gmt) == nil)
+}

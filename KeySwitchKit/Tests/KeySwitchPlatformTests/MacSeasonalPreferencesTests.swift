@@ -68,4 +68,29 @@ import Testing
         settings.setPreviewing(false)
         #expect(settings.visibleEffects == [.garland])
     }
+
+    @Test func eachSeasonIsAnnouncedOnceAndOnlyWhileNothingIsTurnedOn() throws {
+        let suite = "MacSeasonalPreferencesTests." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var date = try Date("2026-12-03T12:00:00Z", strategy: .iso8601)
+        let settings = MacSeasonalPreferences(defaults: defaults, allowsPreview: true, now: { date })
+
+        settings.setPreviewing(true)
+        #expect(settings.seasonToAnnounce == nil)
+
+        date = try Date("2026-12-20T12:00:00Z", strategy: .iso8601)
+        settings.refreshSeason()
+        #expect(settings.seasonToAnnounce == 2026)
+        settings.markAnnounced(season: 2026)
+        #expect(settings.seasonToAnnounce == nil)
+        date = try Date("2027-01-10T12:00:00Z", strategy: .iso8601)
+        #expect(MacSeasonalPreferences(defaults: defaults, now: { date }).seasonToAnnounce == nil)
+
+        date = try Date("2027-12-18T12:00:00Z", strategy: .iso8601)
+        settings.refreshSeason()
+        #expect(settings.seasonToAnnounce == 2027)
+        settings.setEnabled(true, for: .snow)
+        #expect(settings.seasonToAnnounce == nil)
+    }
 }
