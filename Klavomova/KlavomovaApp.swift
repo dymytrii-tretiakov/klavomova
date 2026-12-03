@@ -35,6 +35,8 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
     private let popoverLayout = StatusPopoverLayout()
     private var statusItem: NSStatusItem?
     private var statusPopoverOrigin: NSRunningApplication?
+    /// Where the open panel hangs from. Kept while it is open so a changing status item width cannot move it.
+    private var statusPopoverAnchor: NSRect?
     private lazy var resources = MacResourceMonitor { [weak self] in self?.updateStatusButton() }
     private lazy var menuBarIcon: NSImage? = {
         guard let url = Bundle.main.url(forResource: "MenuBarIcon", withExtension: "svg"),
@@ -346,7 +348,10 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
 
     func applicationDidChangeScreenParameters(_ notification: Notification) {
         if cleaningInput.isActive { cleaningInput.stop() }
-        if statusPopover.isVisible { updateStatusPopoverFrame() }
+        if statusPopover.isVisible {
+            statusPopoverAnchor = nil
+            updateStatusPopoverFrame()
+        }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
@@ -441,8 +446,10 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         refreshPopoverLanguage()
         popoverLayout.layoutError = nil
         popoverLayout.page = page
+        statusPopoverAnchor = nil
         updateStatusPopoverFrame()
         statusPopover.makeKeyAndOrderFront(nil)
+        updateStatusPopoverFrame()
     }
 
     private func performMenuItem(_ item: StatusMenuItem) {
@@ -496,7 +503,9 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
             closeStatusPopover()
             return
         }
-        let anchor = window.convertToScreen(button.convert(popoverAnchor(for: button), to: nil))
+        let anchor = statusPopoverAnchor
+            ?? window.convertToScreen(button.convert(popoverAnchor(for: button), to: nil))
+        if statusPopover.isVisible { statusPopoverAnchor = anchor }
         let frame = popoverLayout.frame(below: anchor, on: screen.visibleFrame)
         guard statusPopover.frame != frame else { return }
         if animated, statusPopover.isVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
@@ -514,6 +523,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
     private func closeStatusPopover(restoreFocus: Bool = true) {
         let origin = statusPopoverOrigin
         statusPopoverOrigin = nil
+        statusPopoverAnchor = nil
         guard statusPopover.isVisible else { return }
         statusPopover.orderOut(nil)
         if restoreFocus { restoreIfKlavomovaHasFocus(origin) }
