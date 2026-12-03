@@ -23,6 +23,8 @@ public struct CleaningUnlockProgress: Equatable, Sendable {
     public static let command = Array("unlock")
     public private(set) var matched = 0
     public private(set) var feedback: Feedback = .none
+    /// Counts rejected keys, so two wrong keys in a row are still two distinct changes for the screen.
+    public private(set) var mistakes = 0
     private var submittedKey: UInt16?
 
     public init() {}
@@ -51,11 +53,13 @@ public struct CleaningUnlockProgress: Equatable, Sendable {
             } else {
                 matched = character == Self.command.first ? 1 : 0
                 feedback = .incorrectLetter
+                mistakes += 1
             }
         case .incorrect:
             submittedKey = nil
             matched = 0
             feedback = .incorrectLetter
+            mistakes += 1
         }
         return false
     }

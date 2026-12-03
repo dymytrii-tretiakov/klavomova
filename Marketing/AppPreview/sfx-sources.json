@@ -1,0 +1,542 @@
+{
+  "note": "Where every downloaded sound came from. The files live in assets/sfx/ (git-ignored); the audition page is assets/audition.html.",
+  "fetched": "2026-12-03",
+  "packs": [
+    {
+      "source": "Kenney Interface Sounds 1.0 (100 files)",
+      "dir": "sfx/kenney-interface-sounds/addons/kenney_interface_sounds",
+      "origin": "https://kenney.nl/assets/interface-sounds",
+      "fetched_from": "https://github.com/Calinou/kenney-interface-sounds",
+      "license": "CC0 1.0 (LICENSE.txt in the pack)"
+    },
+    {
+      "source": "Kenney UI Audio (51 files)",
+      "dir": "sfx/kenney-ui-audio/addons/kenney_ui_audio",
+      "origin": "https://kenney.nl/assets/ui-audio",
+      "fetched_from": "https://github.com/Calinou/kenney-ui-audio",
+      "license": "CC0 1.0 (LICENSE.txt in the pack)"
+    }
+  ],
+  "files": [
+    {
+      "role": "panel_open",
+      "id": 2605,
+      "title": "Quick air woosh",
+      "file": "mixkit/2605-quick-air-woosh.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2605/2605.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "panel_open",
+      "id": 2607,
+      "title": "Fast air woosh",
+      "file": "mixkit/2607-fast-air-woosh.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2607/2607.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "panel_open",
+      "id": 2611,
+      "title": "Weird swish glassy whoosh",
+      "file": "mixkit/2611-weird-swish-glassy-whoosh.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2611/2611.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "panel_open",
+      "id": 1461,
+      "title": "Short wind swoosh",
+      "file": "mixkit/1461-short-wind-swoosh.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/1461/1461.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "panel_open",
+      "id": 1464,
+      "title": "Quick swoosh accent",
+      "file": "mixkit/1464-quick-swoosh-accent.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/1464/1464.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "panel_open",
+      "id": 2627,
+      "title": "Fast swipe zoom",
+      "file": "mixkit/2627-fast-swipe-zoom.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2627/2627.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "panel_open",
+      "id": 3005,
+      "title": "Explainer video pops whoosh light pop",
+      "file": "mixkit/3005-explainer-video-pops-whoosh-light-pop.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/3005/3005.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "panel_open",
+      "id": 3171,
+      "title": "Hi-tech touch with magnet",
+      "file": "mixkit/3171-hi-tech-touch-with-magnet.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/3171/3171.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "transition",
+      "id": 166,
+      "title": "Fast small sweep transition",
+      "file": "mixkit/166-fast-small-sweep-transition.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/166/166.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "transition",
+      "id": 175,
+      "title": "Short transition sweep",
+      "file": "mixkit/175-short-transition-sweep.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/175/175.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "transition",
+      "id": 168,
+      "title": "Fast air sweep transition",
+      "file": "mixkit/168-fast-air-sweep-transition.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/168/168.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "transition",
+      "id": 2637,
+      "title": "Fast air transition sweep",
+      "file": "mixkit/2637-fast-air-transition-sweep.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2637/2637.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "transition",
+      "id": 3120,
+      "title": "Technology transition slide",
+      "file": "mixkit/3120-technology-transition-slide.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/3120/3120.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "transition",
+      "id": 2632,
+      "title": "Whoosh wind sweep",
+      "file": "mixkit/2632-whoosh-wind-sweep.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2632/2632.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "rings_fill",
+      "id": 2669,
+      "title": "Short sci-fi swell",
+      "file": "mixkit/2669-short-sci-fi-swell.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2669/2669.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "rings_fill",
+      "id": 2633,
+      "title": "Sweeping sparkle presentation intro",
+      "file": "mixkit/2633-sweeping-sparkle-presentation-intro.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2633/2633.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "rings_fill",
+      "id": 2621,
+      "title": "Ui zoom in, long sound",
+      "file": "mixkit/2621-ui-zoom-in-long-sound.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2621/2621.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "rings_fill",
+      "id": 2586,
+      "title": "Magical light sweep",
+      "file": "mixkit/2586-magical-light-sweep.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2586/2586.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "rings_fill",
+      "id": 2628,
+      "title": "Relaxing harp sweep",
+      "file": "mixkit/2628-relaxing-harp-sweep.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2628/2628.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "rings_fill",
+      "id": 2638,
+      "title": "Magic transition sweep presentation",
+      "file": "mixkit/2638-magic-transition-sweep-presentation.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2638/2638.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "cleaning_dark",
+      "id": 772,
+      "title": "Quick zoom impact",
+      "file": "mixkit/772-quick-zoom-impact.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/772/772.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "cleaning_dark",
+      "id": 2619,
+      "title": "UI zoom out",
+      "file": "mixkit/2619-ui-zoom-out.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2619/2619.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "cleaning_dark",
+      "id": 2604,
+      "title": "Deep air woosh",
+      "file": "mixkit/2604-deep-air-woosh.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2604/2604.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "cleaning_dark",
+      "id": 2295,
+      "title": "Pulsating bass transition",
+      "file": "mixkit/2295-pulsating-bass-transition.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2295/2295.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "end_chime",
+      "id": 3109,
+      "title": "Relaxing bell chime",
+      "file": "mixkit/3109-relaxing-bell-chime.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/3109/3109.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "end_chime",
+      "id": 2820,
+      "title": "Magic marimba",
+      "file": "mixkit/2820-magic-marimba.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2820/2820.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "end_chime",
+      "id": 2344,
+      "title": "Magic notification ring",
+      "file": "mixkit/2344-magic-notification-ring.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2344/2344.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "end_chime",
+      "id": 1107,
+      "title": "Page forward single chime",
+      "file": "mixkit/1107-page-forward-single-chime.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/1107/1107.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "end_chime",
+      "id": 2861,
+      "title": "Clear announce tones",
+      "file": "mixkit/2861-clear-announce-tones.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2861/2861.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "end_chime",
+      "id": 951,
+      "title": "Positive notification",
+      "file": "mixkit/951-positive-notification.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/951/951.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "end_chime",
+      "id": 2317,
+      "title": "Uplifting flute notification",
+      "file": "mixkit/2317-uplifting-flute-notification.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2317/2317.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "replace_pop",
+      "id": 2356,
+      "title": "Dry pop up notification alert",
+      "file": "mixkit/2356-dry-pop-up-notification-alert.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2356/2356.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "replace_pop",
+      "id": 2357,
+      "title": "Bubble pop up alert notification",
+      "file": "mixkit/2357-bubble-pop-up-alert-notification.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2357/2357.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "replace_pop",
+      "id": 2358,
+      "title": "Long pop",
+      "file": "mixkit/2358-long-pop.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2358/2358.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "replace_pop",
+      "id": 2364,
+      "title": "Hard pop click",
+      "file": "mixkit/2364-hard-pop-click.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2364/2364.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "replace_pop",
+      "id": 1124,
+      "title": "Plastic bubble click",
+      "file": "mixkit/1124-plastic-bubble-click.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/1124/1124.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "suggestion",
+      "id": 911,
+      "title": "Interface hint notification",
+      "file": "mixkit/911-interface-hint-notification.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/911/911.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "suggestion",
+      "id": 2573,
+      "title": "Interface option select",
+      "file": "mixkit/2573-interface-option-select.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2573/2573.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "suggestion",
+      "id": 2574,
+      "title": "Software interface start",
+      "file": "mixkit/2574-software-interface-start.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2574/2574.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "suggestion",
+      "id": 2575,
+      "title": "Software interface back",
+      "file": "mixkit/2575-software-interface-back.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2575/2575.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "suggestion",
+      "id": 1106,
+      "title": "Page turn chime",
+      "file": "mixkit/1106-page-turn-chime.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/1106/1106.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "confirm",
+      "id": 2867,
+      "title": "Confirmation tone",
+      "file": "mixkit/2867-confirmation-tone.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2867/2867.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "confirm",
+      "id": 2520,
+      "title": "High tech bleep confirmation",
+      "file": "mixkit/2520-high-tech-bleep-confirmation.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2520/2520.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "confirm",
+      "id": 2870,
+      "title": "Correct answer tone",
+      "file": "mixkit/2870-correct-answer-tone.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2870/2870.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "confirm",
+      "id": 1120,
+      "title": "Modern click box check",
+      "file": "mixkit/1120-modern-click-box-check.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/1120/1120.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "confirm",
+      "id": 2568,
+      "title": "Cool interface click tone",
+      "file": "mixkit/2568-cool-interface-click-tone.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2568/2568.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "mouse_click",
+      "id": 2997,
+      "title": "Clear mouse clicks",
+      "file": "mixkit/2997-clear-mouse-clicks.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2997/2997.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "mouse_click",
+      "id": 1113,
+      "title": "Mouse click close",
+      "file": "mixkit/1113-mouse-click-close.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/1113/1113.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "mouse_click",
+      "id": 1117,
+      "title": "Classic click",
+      "file": "mixkit/1117-classic-click.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/1117/1117.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "mouse_click",
+      "id": 1109,
+      "title": "Select click",
+      "file": "mixkit/1109-select-click.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/1109/1109.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "toggle",
+      "id": 2585,
+      "title": "On or off light switch tap",
+      "file": "mixkit/2585-on-or-off-light-switch-tap.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2585/2585.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "keys_fallback",
+      "id": 2541,
+      "title": "Single key press in a laptop",
+      "file": "mixkit/2541-single-key-press-in-a-laptop.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2541/2541.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "keys_fallback",
+      "id": 2542,
+      "title": "Hard single key press in a laptop",
+      "file": "mixkit/2542-hard-single-key-press-in-a-laptop.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2542/2542.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "keys_fallback",
+      "id": 2533,
+      "title": "Single key type",
+      "file": "mixkit/2533-single-key-type.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2533/2533.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "keys_fallback",
+      "id": 2534,
+      "title": "Keyboard  key presses",
+      "file": "mixkit/2534-keyboard--key-presses.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2534/2534.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "keys_fallback",
+      "id": 2537,
+      "title": "Laptop keyboard typing sequence",
+      "file": "mixkit/2537-laptop-keyboard-typing-sequence.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2537/2537.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "keys_fallback",
+      "id": 2532,
+      "title": "Slow typing on a keyboard",
+      "file": "mixkit/2532-slow-typing-on-a-keyboard.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2532/2532.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "sparkle",
+      "id": 3083,
+      "title": "Magic sparkle touch",
+      "file": "mixkit/3083-magic-sparkle-touch.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/3083/3083.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "sparkle",
+      "id": 871,
+      "title": "Fairy magic sparkle",
+      "file": "mixkit/871-fairy-magic-sparkle.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/871/871.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "sparkle",
+      "id": 867,
+      "title": "Fairy glitter",
+      "file": "mixkit/867-fairy-glitter.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/867/867.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "sparkle",
+      "id": 584,
+      "title": "Sleigh Bells",
+      "file": "mixkit/584-sleigh-bells.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/584/584.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "sparkle",
+      "id": 2352,
+      "title": "Magic glitter or particles",
+      "file": "mixkit/2352-magic-glitter-or-particles.wav",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2352/2352.wav",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "cleaning_dark",
+      "id": 1143,
+      "title": "Cinematic whoosh deep impact",
+      "file": "mixkit/1143-cinematic-whoosh-deep-impact.mp3",
+      "url": "https://assets.mixkit.co/active_storage/sfx/1143/1143.mp3",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "replace_pop",
+      "id": 2354,
+      "title": "Message pop alert",
+      "file": "mixkit/2354-message-pop-alert.mp3",
+      "url": "https://assets.mixkit.co/active_storage/sfx/2354/2354.mp3",
+      "license": "Mixkit Sound Effects Free License"
+    },
+    {
+      "role": "keys_fallback",
+      "id": "typing",
+      "title": "typing soundeffect",
+      "file": "opengameart/typing_0.ogg",
+      "url": "https://opengameart.org/sites/default/files/typing_0.ogg",
+      "license": "CC0 (https://opengameart.org/node/190926)"
+    }
+  ]
+}

@@ -24,26 +24,58 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
     private let exceptions = MacLayoutExceptions()
     private let profiles = MacLayoutApplicationProfiles()
     private let preferences = MacLayoutKeyboardPreferences()
-    private let seasonal = MacSeasonalPreferences(now: KlavomovaAppDelegate.seasonalDate)
+    private let seasonal = MacSeasonalPreferences(
+        allowsPreview: KlavomovaAppDelegate.allowsSeasonPreview, now: KlavomovaAppDelegate.seasonalDate
+    )
     private var sourceObserver: NSObjectProtocol?
     private var seasonObservers: [NSObjectProtocol] = []
+    /// The garland under the menu bar and the snow over the desktop, behind every window. It leaves its own
+    /// panels out of the window list it reads.
+    private lazy var seasonalOverlay = SeasonalDesktopOverlay(
+        windows: { MacWindowFrames.visible().map { SeasonalDesktopWindow(id: $0.number, frame: $0.frame) } },
+        dock: { MacDockFrame.current() }
+    )
     private let settingsState = SettingsNavigation()
     private let suggestionPanel = SuggestionPanel()
     private let statusPopover = StatusPopoverPanel()
     private let popoverLayout = StatusPopoverLayout()
     private var statusItem: NSStatusItem?
     private var statusPopoverOrigin: NSRunningApplication?
+    /// Where the open panel hangs from. Kept while it is open so a changing status item width cannot move it.
+    private var statusPopoverAnchor: NSRect?
     private lazy var resources = MacResourceMonitor { [weak self] in self?.updateStatusButton() }
-    private lazy var menuBarIcon: NSImage? = {
-        guard let url = Bundle.main.url(forResource: "MenuBarIcon", withExtension: "svg"),
-              let image = NSImage(contentsOf: url) else { return nil }
-        image.isTemplate = true
-        image.size = NSSize(width: 16, height: 16)
-        return image
-    }()
+    private lazy var menuBarIcons = Self.menuBarIcons(named: "MenuBarIcon")
+    /// The same four states under a snow cap. Both sets ship in the bundle, so the calendar alone swaps them.
+    private lazy var seasonalMenuBarIcons = Self.menuBarIcons(named: "MenuBarIconSeasonal")
+    private static func menuBarIcons(named prefix: String) -> [StatusIcon: NSImage] {
+        let names: [StatusIcon: String] = [
+            .idle: prefix, .suggestion: prefix + "Suggestion",
+            .paused: prefix + "Paused", .accessRequired: prefix + "Access",
+        ]
+        return names.compactMapValues { name in
+            guard let url = Bundle.main.url(forResource: name, withExtension: "svg"),
+                  let image = NSImage(contentsOf: url) else { return nil }
+            image.isTemplate = true
+            image.size = NSSize(width: 16, height: 16)
+            return image
+        }
+    }
+    private var statusIcon: StatusIcon {
+        StatusIcon(
+            access: inputAccess.currentAccess(), isPaused: preferences.isPaused, hasSuggestion: suggestion != nil
+        )
+    }
+    private var menuBarIcon: NSImage? { menuBarIcon(for: statusIcon) }
+    private func menuBarIcon(for state: StatusIcon) -> NSImage? {
+        let dressed = seasonal.isAvailable ? seasonalMenuBarIcons[state] : nil
+        return dressed ?? menuBarIcons[state] ?? menuBarIcons[.idle]
+    }
+    private var accessPoll: Timer?
     private var settingsWindow: NSWindow?
     private var settingsOrigin: NSRunningApplication?
     private var keyMonitor: Any?
+    private var isReviewing = false
+    private var mouseMonitor: Any?
     private var workspaceObserver: NSObjectProtocol?
     private var suggestion: MacLayoutSuggestion?
     private var keyboardSession: KeyboardSession?
@@ -55,7 +87,12 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
     private var cleaningWindows: [NSWindow] = []
     private var cleaningScreen: CleaningScreenModel?
     private var notifyCleaningCompletion = false
-    private lazy var cleaningNotifications = MacCleaningNotifications()
+    // Created at launch: a click on a notification can only reach a delegate that already exists.
+    private let notifications = MacUserNotifications()
+    private var isAnnouncingSeason = false
+    private var seasonIntroPanel: NSPanel?
+    /// The season the open introduction answers for; `nil` while it is only a rehearsal.
+    private var seasonIntroSeason: Int?
     private lazy var cleaningInput = MacCleaningInputFilter(
         onProgress: { [weak self] in self?.cleaningScreen?.progress = $0 },
         onEnd: { [weak self] in self?.finishCleaning($0) }
@@ -78,6 +115,15 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         isExpectedPanelActivation: { [weak self] pid in self?.isExpectedPanelActivation(pid) == true }
     )
 
+    /// Debug builds can show the seasonal effects on any date, so they can be tested without waiting for winter.
+    private nonisolated static var allowsSeasonPreview: Bool {
+        #if DEBUG
+        true
+        #else
+        false
+        #endif
+    }
+
     private nonisolated static func seasonalDate() -> Date {
         #if DEBUG
         if let preview = UserDefaults.standard.string(forKey: "KlavomovaSeasonPreview") {
@@ -93,9 +139,75 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
     }
 
     private func refreshSeason() {
-        let wasInSeason = seasonal.isInSeason
+        let wasAvailable = seasonal.isAvailable
         seasonal.refreshSeason()
-        if seasonal.isInSeason != wasInSeason { updateStatusButton() }
+        BrandMark.shared.setSeasonal(seasonal.isAvailable)
+        if seasonal.isAvailable != wasAvailable { updateStatusButton() }
+        refreshMenu()
+        seasonalOverlay.update(effects: seasonal.visibleEffects)
+        announceSeason()
+        if seasonal.isAvailable {
+            presentSeasonIntro()
+        } else {
+            closeSeasonIntro(acknowledged: false)
+        }
+    }
+
+    /// Shows the card that introduces the seasonal effects under the menu bar icon. The switches exist for four
+    /// weeks a year inside a menu, so without it the feature would pass unnoticed. The card takes no focus, does
+    /// not close on outside clicks and comes back on the next launch until the user answers it.
+    private func presentSeasonIntro(rehearsal: Bool = false) {
+        let season = seasonal.seasonToIntroduce
+        guard seasonIntroPanel == nil, rehearsal || season != nil,
+              let screen = statusItem?.button?.window?.screen ?? NSScreen.main else { return }
+        let host = NSHostingView(rootView: SeasonIntroContent(
+            seasonal: seasonal,
+            toggle: { [weak self] in self?.performMenuItem(.seasonal($0)) },
+            close: { [weak self] in self?.closeSeasonIntro(acknowledged: true) }
+        ))
+        let panel = StatusPopoverPanel()
+        // Below the menu bar panel, so opening the menu is never blocked by the card.
+        panel.level = .floating
+        panel.collectionBehavior = [.canJoinAllSpaces, .ignoresCycle]
+        panel.becomesKeyOnlyIfNeeded = true
+        panel.contentView = host
+        let size = host.fittingSize
+        let visible = screen.visibleFrame.insetBy(dx: 8, dy: 6)
+        let middle = statusButtonFrame?.midX ?? visible.maxX
+        let x = max(visible.minX, min(visible.maxX - size.width, round(middle - size.width / 2)))
+        panel.setFrame(NSRect(x: x, y: visible.maxY - size.height, width: size.width, height: size.height), display: true)
+        panel.orderFrontRegardless()
+        seasonIntroPanel = panel
+        seasonIntroSeason = rehearsal ? nil : season
+    }
+
+    private func closeSeasonIntro(acknowledged: Bool) {
+        guard let panel = seasonIntroPanel else { return }
+        panel.orderOut(nil)
+        seasonIntroPanel = nil
+        if acknowledged, let season = seasonIntroSeason { seasonal.markIntroduced(season: season) }
+        seasonIntroSeason = nil
+    }
+
+    /// Once per season, tells the user that the garland and the snow can be turned on.
+    /// `rehearsal` posts the same notification for a preview without using up the real one.
+    private func announceSeason(rehearsal: Bool = false) {
+        let season = seasonal.seasonToAnnounce
+        guard !isAnnouncingSeason, rehearsal || season != nil else { return }
+        isAnnouncingSeason = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let posted = await notifications.postSeasonalEffectsAvailable()
+            // A refusal is not remembered, so the news still arrives if notifications are allowed later.
+            if posted, !rehearsal, let season { seasonal.markAnnounced(season: season) }
+            isAnnouncingSeason = false
+        }
+    }
+
+    private func refreshMenu() {
+        popoverLayout.menu = StatusMenu(
+            access: settingsState.access, seasonalEffects: seasonal.isAvailable, seasonPreview: seasonal.canPreview
+        ).keepingSelection(of: popoverLayout.menu)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -106,15 +218,13 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         updateStatusButton()
         suggestionPanel.delegate = self
         statusPopover.delegate = self
-        let popoverController = NSHostingController(rootView: ResourcePopoverContent(
+        let popoverController = NSHostingController(rootView: StatusPopoverContent(
             monitor: resources, seasonal: seasonal, layout: popoverLayout,
-            settings: settingsState, preferences: preferences, exceptions: exceptions, profiles: profiles,
-            resizePopover: { [weak self] in self?.updateStatusPopoverFrame() },
-            selectLanguage: { [weak self] in self?.selectLayout($0) },
-            performSetting: { [weak self] in self?.performSetting($0) },
-            showActions: { [weak self] in self?.openKeyboardPanel(useStatusItem: true) },
-            showCleaning: { [weak self] in self?.openCleaningSetup() },
-            showSettings: { [weak self] in self?.openPopoverSettings() }
+            settings: settingsState, preferences: preferences,
+            resizePopover: { [weak self] in self?.updateStatusPopoverFrame(animated: true) },
+            perform: { [weak self] in self?.performMenuItem($0) },
+            hover: { [weak self] item, inside in self?.hoverMenuItem(item, inside: inside) },
+            back: { [weak self] in self?.navigatePopover(to: .menu) }
         ))
         popoverController.sizingOptions = []
         statusPopover.contentViewController = popoverController
@@ -129,6 +239,11 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
             guard let self else { return event }
             return self.handleSettingsKey(event)
         }
+        mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            // The pointer took over, so the keyboard cursor in Settings steps back.
+            if let self, event.window === self.settingsWindow { self.settingsState.showsCursor = false }
+            return event
+        }
         workspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -142,6 +257,23 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         seasonObservers.append(NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.refreshSeason() } })
+        notifications.onOpenSeasonalEffects = { [weak self] in
+            guard let self else { return }
+            // The notification leads to the card while it is still unanswered, and to the switches after that.
+            if seasonIntroPanel == nil, seasonal.seasonToIntroduce == nil {
+                showStatusPopover(.menu)
+            } else {
+                presentSeasonIntro()
+            }
+        }
+        BrandMark.shared.setSeasonal(seasonal.isAvailable)
+        seasonalOverlay.update(effects: seasonal.visibleEffects)
+        announceSeason()
+        Task { @MainActor [weak self] in
+            // The status item has no place on screen yet during launch, and the card hangs from it.
+            try? await Task.sleep(for: .seconds(1.5))
+            self?.presentSeasonIntro()
+        }
         updateShortcutTitle()
         registerShortcut(preferences.hotKey, saving: false)
         try? undoHotKey.register(LayoutHotKey(keyCode: UInt16(kVK_ANSI_Z), modifiers: [.control, .shift, .command]))
@@ -157,8 +289,42 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
                 catch { NSLog("Cleaning input test could not start: %@", String(describing: error)) }
             }
         }
+        if let surface = UserDefaults.standard.string(forKey: "KlavomovaShow") {
+            // Design review: `-KlavomovaShow menu|resources|settings|actions|suggestion|cleaning` opens one surface
+            // and keeps it open, with a Dock icon so the windows are easy to find.
+            isReviewing = true
+            NSApplication.shared.setActivationPolicy(.regular)
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                self?.showForReview(surface)
+            }
+        }
         #endif
     }
+
+    #if DEBUG
+    private func showForReview(_ surface: String) {
+        switch surface {
+        case "menu": showStatusPopover(.menu)
+        case "resources": showStatusPopover(.resources)
+        case "settings": openSettings()
+        case "actions": openKeyboardPanel(useStatusItem: true)
+        case "cleaning": openCleaningSetup()
+        case "suggestion":
+            guard let screen = NSScreen.main else { return }
+            let content = ClickThroughHostingView(rootView: LayoutSuggestionView(
+                candidate: LayoutCandidate(typed: "ghbdsn", alternate: "привіт"),
+                shortcutTitle: hotKey.registeredShortcut == nil ? nil : settingsState.shortcut, openActions: {}
+            ))
+            let size = content.fittingSize
+            suggestionPanel.present(content, frame: CGRect(
+                x: screen.visibleFrame.midX - size.width / 2, y: screen.visibleFrame.midY,
+                width: size.width, height: size.height
+            ))
+        default: NSLog("Unknown review surface: %@", surface)
+        }
+    }
+    #endif
 
     private func openCleaningSetup() {
         guard !cleaningInput.isActive else { return }
@@ -173,13 +339,16 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         cleaningSetup.duration = .standard
         cleaningSetup.message = nil
         let controller = NSHostingController(rootView: CleaningSetupContent(
-            state: cleaningSetup, seasonal: seasonal, start: { [weak self] in self?.beginCleaningFromSetup() },
+            state: cleaningSetup, start: { [weak self] in self?.beginCleaningFromSetup() },
             cancel: { [weak self] in self?.cleaningSetupWindow?.close() }
         ))
         let window = NSWindow(contentViewController: controller)
-        window.styleMask = [.titled, .closable]
+        window.styleMask = [.titled, .closable, .fullSizeContentView]
         window.isReleasedWhenClosed = false
         window.title = String(localized: "Keyboard Cleaning")
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isMovableByWindowBackground = true
         window.delegate = self
         window.center()
         cleaningSetupWindow = window
@@ -226,22 +395,37 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         closeKeyboardPanel(discardSuggestion: true)
         closeStatusPopover()
         inputMonitor.setPaused(true)
+        // The ink pours out of the Start button when the dialog started it, otherwise out of the menu bar icon.
+        let start = cleaningSetupWindow.map { CGPoint(x: $0.frame.minX + $0.frame.width * 0.73, y: $0.frame.minY + 42) }
         cleaningSetupWindow?.close()
 
-        let model = CleaningScreenModel(deadline: deadline)
+        let model = CleaningScreenModel(deadline: deadline, duration: duration)
         cleaningScreen = model
+        let source = statusButtonFrame.map { CGPoint(x: $0.midX, y: $0.midY) }
         cleaningWindows = screens.map { screen in
             let window = NSPanel(
                 contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
                 backing: .buffered, defer: false
             )
-            window.backgroundColor = .black
+            // The cover paints its own black so it can pour in from the menu bar icon.
+            window.backgroundColor = .clear
+            window.isOpaque = false
             window.level = .screenSaver
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             window.hasShadow = false
             window.hidesOnDeactivate = false
             window.ignoresMouseEvents = true
-            window.contentView = NSHostingView(rootView: CleaningScreen(model: model))
+            func unitPoint(_ point: CGPoint?) -> UnitPoint? {
+                guard let point, screen.frame.contains(point) else { return nil }
+                return UnitPoint(
+                    x: (point.x - screen.frame.minX) / screen.frame.width,
+                    y: (screen.frame.maxY - point.y) / screen.frame.height
+                )
+            }
+            let home = unitPoint(source) ?? UnitPoint(x: 0.5, y: 0)
+            window.contentView = NSHostingView(
+                rootView: CleaningScreen(model: model, origin: unitPoint(start) ?? home, home: home)
+            )
             window.setFrame(screen.frame, display: true)
             window.orderFrontRegardless()
             return window
@@ -249,14 +433,21 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
     }
 
     private func finishCleaning(_ reason: MacCleaningInputEnd) {
-        cleaningWindows.forEach { $0.orderOut(nil) }
+        let windows = cleaningWindows
         cleaningWindows.removeAll()
+        let ending: CleaningScreenModel.Ending = reason == .unlocked ? .unlocked : .dismissed
+        cleaningScreen?.ending = ending
         cleaningScreen = nil
+        // Input is live again already; the covers ignore the pointer while they open up.
+        Task { @MainActor in
+            try? await Task.sleep(for: CleaningScreenModel.closingTime(for: ending))
+            windows.forEach { $0.orderOut(nil) }
+        }
         inputMonitor.setPaused(preferences.isPaused)
         let notify = notifyCleaningCompletion
         notifyCleaningCompletion = false
         if notify, reason == .expired || reason == .unlocked {
-            Task { @MainActor [weak self] in await self?.cleaningNotifications.postCompletion(for: reason) }
+            Task { @MainActor [weak self] in await self?.notifications.postCleaningCompletion(for: reason) }
         }
     }
 
@@ -271,12 +462,15 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
 
     func applicationDidChangeScreenParameters(_ notification: Notification) {
         if cleaningInput.isActive { cleaningInput.stop() }
-        if statusPopover.isVisible { updateStatusPopoverFrame() }
+        if statusPopover.isVisible {
+            statusPopoverAnchor = nil
+            updateStatusPopoverFrame()
+        }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
+        refreshAccess()
         refreshSeason()
-        settingsState.access = inputAccess.currentAccess()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -286,6 +480,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         undoHotKey.stop()
         inputMonitor.stop()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
         if let sourceObserver { DistributedNotificationCenter.default().removeObserver(sourceObserver) }
         if let workspaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(workspaceObserver) }
         for observer in seasonObservers {
@@ -296,6 +491,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
     }
 
     func windowDidResignKey(_ notification: Notification) {
+        guard !isReviewing else { return }
         if notification.object as? NSWindow === statusPopover {
             closeStatusPopover()
             return
@@ -358,18 +554,70 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         closeKeyboardPanel(discardSuggestion: true, restoreFocus: false)
         statusPopoverOrigin = keyboardOrigin
         if keyboardOrigin != nil { NSApplication.shared.activate() }
+        refreshAccess()
+        popoverLayout.menu.select(nil)
         refreshSeason()
         refreshPopoverLanguage()
-        settingsState.access = inputAccess.currentAccess()
         popoverLayout.layoutError = nil
-        popoverLayout.page = page
+        // Opening always lands on its page at once; only navigation inside the open panel animates.
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { popoverLayout.page = page }
+        statusPopover.contentView?.layoutSubtreeIfNeeded()
+        statusPopoverAnchor = nil
         updateStatusPopoverFrame()
         statusPopover.makeKeyAndOrderFront(nil)
+        updateStatusPopoverFrame()
     }
 
-    private func openPopoverSettings() {
-        prepareSettings()
-        popoverLayout.page = .settings
+    private func navigatePopover(to page: StatusPopoverPage) {
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) { popoverLayout.page = page }
+    }
+
+    private func performMenuItem(_ item: StatusMenuItem) {
+        guard popoverLayout.menu.items.contains(item) else { return }
+        switch item {
+        case .toggleCorrection:
+            togglePause()
+        case .setUpAccess:
+            openSettings()
+        case .layout(let language):
+            selectLayout(language)
+        case .actions:
+            openKeyboardPanel(useStatusItem: true)
+        case .cleaning:
+            openCleaningSetup()
+        case .resources:
+            navigatePopover(to: .resources)
+        case .seasonPreview:
+            seasonal.setPreviewing(!seasonal.isPreviewing)
+            BrandMark.shared.setSeasonal(seasonal.isAvailable)
+            refreshMenu()
+            updateStatusButton()
+            seasonalOverlay.update(effects: seasonal.visibleEffects)
+            if seasonal.isPreviewing {
+                announceSeason(rehearsal: true)
+                presentSeasonIntro(rehearsal: true)
+            } else if !seasonal.isAvailable {
+                closeSeasonIntro(acknowledged: false)
+            }
+        case .seasonal(let effect):
+            seasonal.setEnabled(!seasonal.selectedEffects.contains(effect), for: effect)
+            seasonalOverlay.update(effects: seasonal.visibleEffects)
+        case .settings:
+            openSettings()
+        case .quit:
+            NSApplication.shared.terminate(nil)
+        }
+    }
+
+    private func hoverMenuItem(_ item: StatusMenuItem, inside: Bool) {
+        if inside {
+            popoverLayout.menu.select(item)
+        } else if popoverLayout.menu.selected == item {
+            popoverLayout.menu.select(nil)
+        }
     }
 
     private func popoverAnchor(for button: NSStatusBarButton) -> NSRect {
@@ -382,21 +630,33 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         return anchor.isEmpty ? bounds : anchor
     }
 
-    private func updateStatusPopoverFrame() {
+    private func updateStatusPopoverFrame(animated: Bool = false) {
         guard let button = statusItem?.button, let window = button.window, let screen = window.screen else {
             closeStatusPopover()
             return
         }
-        let anchor = window.convertToScreen(button.convert(popoverAnchor(for: button), to: nil))
+        let anchor = statusPopoverAnchor
+            ?? window.convertToScreen(button.convert(popoverAnchor(for: button), to: nil))
+        if statusPopover.isVisible { statusPopoverAnchor = anchor }
         let frame = popoverLayout.frame(below: anchor, on: screen.visibleFrame)
-        if statusPopover.frame != frame { statusPopover.setFrame(frame, display: true) }
+        guard statusPopover.frame != frame else { return }
+        if animated, statusPopover.isVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            // The panel hangs from the menu bar, so it grows and shrinks at its bottom edge.
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.2
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                statusPopover.animator().setFrame(frame, display: true)
+            }
+        } else {
+            statusPopover.setFrame(frame, display: true)
+        }
     }
 
     private func closeStatusPopover(restoreFocus: Bool = true) {
         let origin = statusPopoverOrigin
         statusPopoverOrigin = nil
+        statusPopoverAnchor = nil
         guard statusPopover.isVisible else { return }
-        if popoverLayout.page == .settings { settingsState.isRecording = false }
         statusPopover.orderOut(nil)
         if restoreFocus { restoreIfKlavomovaHasFocus(origin) }
     }
@@ -445,30 +705,34 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
     }
 
     private func prepareSettings() {
-        settingsState.access = inputAccess.currentAccess()
+        refreshAccess()
         settingsState.selected = settingsControls.first ?? .refreshAccess
+        settingsState.showsCursor = false
         settingsState.isRecording = false
         settingsState.message = nil
     }
 
     private func makeSettingsWindow() -> NSWindow {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 410, height: 470),
-            styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false
+            contentRect: NSRect(x: 0, y: 0, width: 480, height: 620),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered, defer: false
         )
         window.title = String(localized: "Klavomova Settings")
-        window.backgroundColor = .windowBackgroundColor
-        window.titlebarAppearsTransparent = false
+        // The page opens with its own heading, so the bar keeps only the window buttons; content fades out below it.
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
-        window.contentMinSize = NSSize(width: 375, height: 410)
+        window.contentMinSize = NSSize(width: 420, height: 420)
         window.delegate = self
         window.contentViewController = NSHostingController(
             rootView: SettingsContent(
-                state: settingsState, preferences: preferences, exceptions: exceptions, profiles: profiles, seasonal: seasonal
+                state: settingsState, preferences: preferences, exceptions: exceptions, profiles: profiles
             ) {
                 [weak self] in self?.performSetting($0)
             }
         )
+        window.setContentSize(NSSize(width: 480, height: 640))
         window.center()
         settingsWindow = window
         return window
@@ -476,14 +740,9 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
 
     private func handleSettingsKey(_ event: NSEvent) -> NSEvent? {
         guard !cleaningInput.isActive else { return nil }
-        let inPopover = statusPopover.isVisible && event.window === statusPopover
-        if inPopover, popoverLayout.page != .settings {
-            guard event.keyCode == kVK_Escape else { return event }
-            if popoverLayout.page == .menu { closeStatusPopover() } else { popoverLayout.page = .menu }
-            return nil
-        }
+        if statusPopover.isVisible, event.window === statusPopover { return handlePopoverKey(event) }
         let inSettingsWindow = settingsWindow?.isKeyWindow == true && event.window === settingsWindow
-        guard inPopover || inSettingsWindow else { return event }
+        guard inSettingsWindow else { return event }
         let key = Int(event.keyCode)
         let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
         if settingsState.isRecording {
@@ -500,6 +759,11 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         }
         let controls = settingsControls
         if key == kVK_Tab, modifiers.subtracting(.shift).isEmpty {
+            guard settingsState.showsCursor else {
+                // The first Tab only reveals the cursor where it already is.
+                settingsState.showsCursor = true
+                return nil
+            }
             let index = controls.firstIndex(of: settingsState.selected) ?? 0
             let step = modifiers.contains(.shift) ? controls.count - 1 : 1
             settingsState.selected = controls[(index + step) % controls.count]
@@ -508,14 +772,58 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         guard modifiers.isEmpty else { return event }
         switch key {
         case kVK_Return, kVK_ANSI_KeypadEnter, kVK_Space:
-            if !event.isARepeat { performSetting(settingsState.selected) }
+            if event.isARepeat { return nil }
+            if settingsState.showsCursor {
+                performSetting(settingsState.selected)
+            } else {
+                settingsState.showsCursor = true
+            }
             return nil
         case kVK_Escape:
-            if inPopover { popoverLayout.page = .menu } else { settingsWindow?.performClose(nil) }
+            settingsWindow?.performClose(nil)
             return nil
         default:
             return event
         }
+    }
+
+    /// Menu-style keys for the panel under the menu bar icon.
+    private func handlePopoverKey(_ event: NSEvent) -> NSEvent? {
+        let key = Int(event.keyCode)
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if modifiers == .command {
+            switch key {
+            case kVK_ANSI_Comma: performMenuItem(.settings)
+            case kVK_ANSI_Q: performMenuItem(.quit)
+            default: return event
+            }
+            return nil
+        }
+        guard popoverLayout.page == .menu else {
+            guard key == kVK_Escape, modifiers.isEmpty else { return event }
+            navigatePopover(to: .menu)
+            return nil
+        }
+        if key == kVK_Tab, modifiers.subtracting(.shift).isEmpty {
+            popoverLayout.menu.move(backward: modifiers.contains(.shift))
+            return nil
+        }
+        guard modifiers.isEmpty else { return event }
+        switch key {
+        case kVK_DownArrow:
+            popoverLayout.menu.move(backward: false)
+        case kVK_UpArrow:
+            popoverLayout.menu.move(backward: true)
+        case kVK_RightArrow where popoverLayout.menu.selected == .resources:
+            performMenuItem(.resources)
+        case kVK_Return, kVK_ANSI_KeypadEnter, kVK_Space:
+            if !event.isARepeat, let selected = popoverLayout.menu.selected { performMenuItem(selected) }
+        case kVK_Escape:
+            closeStatusPopover()
+        default:
+            return event
+        }
+        return nil
     }
 
     private var settingsControls: [LayoutSettingsControl] {
@@ -537,12 +845,12 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
             preferences.setAutomaticReplacementEnabled(enabled)
         case .inputMonitoring:
             inputAccess.request(.inputMonitoring)
-            settingsState.access = inputAccess.currentAccess()
+            refreshAccess()
         case .accessibility:
             inputAccess.request(.accessibility)
-            settingsState.access = inputAccess.currentAccess()
+            refreshAccess()
         case .refreshAccess:
-            settingsState.access = inputAccess.currentAccess()
+            refreshAccess()
         case .addApplicationProfile:
             chooseApplication()
         case .editApplicationProfile(let identifier):
@@ -726,14 +1034,32 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         }
     }
 
+    /// Re-reads the input permissions for Settings and the menu bar mark.
+    private func refreshAccess() {
+        let access = inputAccess.currentAccess()
+        if settingsState.access != access { settingsState.access = access }
+        updateStatusButton()
+    }
+
+    /// The system posts nothing when input permissions are granted, so look again while the mark asks for them.
+    private func pollAccess(_ isMissing: Bool) {
+        guard isMissing != (accessPoll != nil) else { return }
+        accessPoll?.invalidate()
+        accessPoll = isMissing ? Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refreshAccess() }
+        } : nil
+    }
+
     private func updateStatusButton() {
-        let label = if preferences.isPaused {
-            String(localized: "Klavomova, correction paused")
-        } else if suggestion != nil {
-            String(localized: "Klavomova, correction available")
-        } else {
-            String(localized: "Klavomova")
+        let state = statusIcon
+        let label = switch state {
+        case .accessRequired: String(localized: "Klavomova, access required")
+        case .paused: String(localized: "Klavomova, correction paused")
+        case .suggestion: String(localized: "Klavomova, correction available")
+        case .idle: String(localized: "Klavomova")
         }
+        let icon = menuBarIcon(for: state)
+        pollAccess(state == .accessRequired)
         guard let button = statusItem?.button else { return }
         let metrics = ResourceIndicator.allCases.filter { resources.enabled.contains($0) }.map { indicator in
             let value = indicator.fraction(in: resources.latest)?.formatted(.percent.precision(.fractionLength(0)))
@@ -743,8 +1069,8 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         let description = ([label] + metrics).joined(separator: ", ")
         let image = ResourceStatusImage.make(
             enabled: resources.enabled, sample: resources.latest, appearance: button.effectiveAppearance,
-            leadingIcon: menuBarIcon
-        ) ?? menuBarIcon ?? NSImage(systemSymbolName: "keyboard", accessibilityDescription: label)
+            leadingIcon: icon
+        ) ?? icon ?? NSImage(systemSymbolName: "keyboard", accessibilityDescription: label)
         button.image = image
         button.title = image == nil ? "ї" : ""
         button.toolTip = description
@@ -753,16 +1079,13 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
     }
 
     private func showPassiveSuggestion(_ value: MacLayoutSuggestion) {
-        let size = CGSize(width: 218, height: 44)
-        guard let frame = suggestionFrame(for: value, size: size) else { return }
-        suggestionPanel.present(
-            LayoutSuggestionView(
-                candidate: value.candidate,
-                shortcutTitle: hotKey.registeredShortcut == nil ? nil : settingsState.shortcut,
-                openActions: { [weak self] in self?.openKeyboardPanel(useStatusItem: false) }
-            ),
-            frame: frame
-        )
+        let content = ClickThroughHostingView(rootView: LayoutSuggestionView(
+            candidate: value.candidate,
+            shortcutTitle: hotKey.registeredShortcut == nil ? nil : settingsState.shortcut,
+            openActions: { [weak self] in self?.openKeyboardPanel(useStatusItem: false) }
+        ))
+        guard let frame = suggestionFrame(for: value, size: content.fittingSize) else { return }
+        suggestionPanel.present(content, frame: frame)
     }
 
     private func openKeyboardPanel(useStatusItem: Bool) {
@@ -773,26 +1096,31 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
             hasSuggestion: value != nil, canCorrectSelection: selection != nil,
             hasLastCorrection: inputMonitor.hasLastCorrection
         )
-        let size = CGSize(width: 268, height: 139 + 29 * CGFloat(menu.actions.count - 3))
+        let origin = statusPopoverOrigin ?? NSWorkspace.shared.frontmostApplication
+        let session = KeyboardSession(origin: origin, suggestion: value, selection: selection, menu: menu)
+        let content = ClickThroughHostingView(rootView: keyboardMenuView(for: session))
+        let size = content.fittingSize
         let nearWord = useStatusItem ? nil : value.flatMap { suggestionFrame(for: $0, size: size) }
         guard let frame = nearWord ?? statusPanelFrame(size: size) else { return }
-        let origin = statusPopoverOrigin ?? NSWorkspace.shared.frontmostApplication
         closeStatusPopover(restoreFocus: false)
-        keyboardSession = KeyboardSession(
-            origin: origin, suggestion: value, selection: selection, menu: menu
-        )
-        guard let content = keyboardMenuView() else { return }
+        keyboardSession = session
         suggestionPanel.present(content, frame: frame, keyHandler: { [weak self] in self?.handlePanelKey($0) == true })
     }
 
-    private func keyboardMenuView() -> KeyboardMenuContent? {
-        guard let session = keyboardSession else { return nil }
-        return KeyboardMenuContent(
-            seasonal: seasonal,
-            content: LayoutKeyboardMenuView(
-                menu: session.menu, candidate: session.suggestion?.candidate, isPaused: preferences.isPaused
-            ) { [weak self] in self?.performKeyboardAction($0) }
+    private func keyboardMenuView(for session: KeyboardSession) -> KeyboardMenuContent {
+        KeyboardMenuContent(
+            menu: session.menu, candidate: session.suggestion?.candidate,
+            isPaused: preferences.isPaused,
+            perform: { [weak self] in self?.performKeyboardAction($0) },
+            hover: { [weak self] in self?.hoverKeyboardAction($0) }
         )
+    }
+
+    private func hoverKeyboardAction(_ action: LayoutKeyboardAction) {
+        guard var session = keyboardSession, session.menu.selected != action else { return }
+        session.menu.select(action)
+        keyboardSession = session
+        suggestionPanel.updateKeyboardContent(keyboardMenuView(for: session))
     }
 
     private func handlePanelKey(_ event: NSEvent) -> Bool {
@@ -813,7 +1141,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
             return true
         }
         keyboardSession = session
-        if let view = keyboardMenuView() { suggestionPanel.updateKeyboardContent(view) }
+        suggestionPanel.updateKeyboardContent(keyboardMenuView(for: session))
         return true
     }
 
@@ -946,21 +1274,22 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
 }
 
 private enum StatusPopoverPage: Hashable {
-    case menu, resources, settings
+    case menu, resources
 }
 
 @Observable @MainActor
 private final class StatusPopoverLayout {
     var page = StatusPopoverPage.menu
+    var menu = StatusMenu(access: InputAccess(canMonitorInput: false, canUseAccessibility: false))
     var language: LayoutLanguage?
     var layoutError: String?
-    var contentHeight: CGFloat = 350
+    var contentHeight: CGFloat = 420
 
     func frame(below anchor: NSRect, on visibleFrame: NSRect) -> NSRect {
         let available = visibleFrame.insetBy(dx: 8, dy: 8)
-        let width = min(396, floor(available.width))
-        let top = min(available.maxY, anchor.minY - 4)
-        let height = min(600, max(1, top - available.minY), contentHeight)
+        let width = min(320, floor(available.width))
+        let top = min(available.maxY, anchor.minY - 6)
+        let height = min(640, max(1, top - available.minY), contentHeight)
         let x = max(available.minX, min(available.maxX - width, round(anchor.midX - width / 2)))
         return NSRect(x: x, y: top - height, width: width, height: height)
     }
@@ -981,252 +1310,64 @@ private final class StatusPopoverPanel: NSPanel {
     }
 }
 
-private struct ResourcePopoverContent: View {
+/// The panel under the menu bar icon: one sheet of Liquid Glass that holds the menu or the resource page.
+private struct StatusPopoverContent: View {
     let monitor: MacResourceMonitor
     let seasonal: MacSeasonalPreferences
     let layout: StatusPopoverLayout
     let settings: SettingsNavigation
     let preferences: MacLayoutKeyboardPreferences
-    let exceptions: MacLayoutExceptions
-    let profiles: MacLayoutApplicationProfiles
     let resizePopover: () -> Void
-    let selectLanguage: (LayoutLanguage) -> Void
-    let performSetting: (LayoutSettingsControl) -> Void
-    let showActions: () -> Void
-    let showCleaning: () -> Void
-    let showSettings: () -> Void
+    let perform: (StatusMenuItem) -> Void
+    let hover: (StatusMenuItem, Bool) -> Void
+    let back: () -> Void
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                content
-                    .fixedSize(horizontal: false, vertical: true)
-                    .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { height in
-                        guard height > 0, height != layout.contentHeight else { return }
-                        layout.contentHeight = height
-                        resizePopover()
-                    }
+                ZStack(alignment: .top) {
+                    page
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { height in
+                    guard height > 0, height != layout.contentHeight else { return }
+                    layout.contentHeight = height
+                    resizePopover()
+                }
             }
-            .id(layout.page)
-            .defaultScrollAnchor(.top)
-            .onChange(of: settings.selected) { _, control in
-                if layout.page == .settings { proxy.scrollTo(control) }
+            .scrollBounceBehavior(.basedOnSize)
+            // The panel sizes itself to its content; a scroller would only flash while it resizes.
+            .scrollIndicators(.never)
+            .onChange(of: layout.menu.selected) { _, item in
+                if let item { proxy.scrollTo(item) }
             }
         }
-        .background(.regularMaterial)
-        .seasonalDecoration(seasonal.visibleEffects)
-        .clipShape(.rect(cornerRadius: 19))
+        .glassEffect(.regular, in: .rect(cornerRadius: KlavomovaStyle.panelRadius))
+        .clipShape(.rect(cornerRadius: KlavomovaStyle.panelRadius))
+        .tint(KlavomovaStyle.accent)
     }
 
-    private var content: some View {
-        GlassEffectContainer(spacing: 6) {
-            VStack(alignment: .leading, spacing: 14) {
-                if layout.page != .menu {
-                    Button("Back to Menu", systemImage: "chevron.left") {
-                        settings.isRecording = false
-                        layout.page = .menu
-                    }
-                    .buttonStyle(.glass)
-                    .controlSize(.small)
-                }
-
-                switch layout.page {
-                case .menu:
-                    menu
-                case .resources:
-                    ResourceDashboardView(
-                        enabled: monitor.enabled, sample: monitor.latest, pressure: monitor.pressure,
-                        diskRates: monitor.diskRates, history: monitor.history, timestamp: monitor.timestamp,
-                        setEnabled: { monitor.setEnabled($0, for: $1) }
-                    )
-                case .settings:
-                    LayoutKeyboardSettingsView(
-                        access: settings.access, exceptions: exceptions.entries, shortcut: settings.shortcut,
-                        isRecording: settings.isRecording, isPaused: preferences.isPaused,
-                        isAutomaticReplacementEnabled: preferences.isAutomaticReplacementEnabled,
-                        selected: settings.selected, message: settings.message,
-                        profiles: profiles.entries, importMessage: settings.importMessage, scrolls: false, perform: performSetting
-                    )
-                }
-            }
-            .padding(16)
+    @ViewBuilder private var page: some View {
+        switch layout.page {
+        case .menu:
+            StatusMenuView(
+                menu: layout.menu, access: settings.access, language: layout.language,
+                layoutError: layout.layoutError, isPaused: preferences.isPaused,
+                shortcut: settings.shortcut.isEmpty ? nil : settings.shortcut,
+                resources: monitor.enabled, sample: monitor.latest,
+                seasonalEffects: seasonal.selectedEffects, isPreviewingSeason: seasonal.isPreviewing,
+                perform: perform, hover: hover
+            )
+            .transition(.blurReplace)
+        case .resources:
+            ResourceDashboardView(
+                enabled: monitor.enabled, sample: monitor.latest, pressure: monitor.pressure,
+                diskRates: monitor.diskRates, history: monitor.history, timestamp: monitor.timestamp,
+                setEnabled: { monitor.setEnabled($0, for: $1) }, back: back
+            )
+            .padding(14)
+            .transition(.blurReplace)
         }
-    }
-
-    private var menu: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 11) {
-                Text(verbatim: "ї")
-                    .font(.title.weight(.bold))
-                    .frame(width: 42, height: 42)
-                    .glassEffect(.regular.tint(.purple.opacity(0.28)), in: .rect(cornerRadius: 13))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Klavomova")
-                        .font(.title2.weight(.semibold))
-                        .accessibilityAddTraits(.isHeader)
-                    Text("Keyboard layout").font(.callout).foregroundStyle(.secondary)
-                }
-                Spacer()
-                if let language = layout.language {
-                    badge(language, active: true)
-                        .accessibilityLabel(language == .english ? Text("English active") : Text("Ukrainian active"))
-                }
-            }
-            Divider()
-            if settings.access.isReady {
-                Text("Active layout").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
-                languageButton(.english, name: "English")
-                languageButton(.ukrainian, name: "Українська")
-                if let error = layout.layoutError {
-                    Text(verbatim: error).font(.callout).foregroundStyle(.secondary)
-                }
-                Label {
-                    Text("Permissions granted")
-                } icon: {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                }
-                .font(.callout)
-            } else {
-                permissionSummary
-            }
-            if seasonal.isInSeason {
-                SeasonalEffectToggles(enabled: seasonal.visibleEffects, setEnabled: seasonal.setEnabled)
-                    .glassEffect(in: .rect(cornerRadius: 13))
-            }
-            Divider()
-            Button(action: showSettings) {
-                HStack {
-                    Text(settings.access.isReady ? "Settings" : "Set Up Access")
-                        .fontWeight(.semibold)
-                    Spacer()
-                    Image(systemName: "chevron.right").accessibilityHidden(true)
-                }
-                .padding(.horizontal, 12)
-                .frame(minHeight: 37)
-                .contentShape(.rect)
-                .glassEffect(.regular.tint(.purple.opacity(settings.access.isReady ? 0.12 : 0.35)).interactive(),
-                             in: .rect(cornerRadius: 12))
-            }
-            .buttonStyle(.plain)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) {
-                    primaryMenuButtons
-                    resourceMenuButton
-                    Spacer(minLength: 0)
-                    quitMenuButton
-                }
-                VStack(spacing: 6) {
-                    HStack(spacing: 6) {
-                        primaryMenuButtons
-                        Spacer(minLength: 0)
-                    }
-                    HStack(spacing: 6) {
-                        resourceMenuButton
-                        Spacer(minLength: 0)
-                        quitMenuButton
-                    }
-                }
-            }
-            .buttonStyle(.glass)
-            .controlSize(.small)
-        }
-    }
-
-    @ViewBuilder private var primaryMenuButtons: some View {
-        Button("Actions", action: showActions).fixedSize()
-        Button("Clean Keyboard…", action: showCleaning).fixedSize()
-    }
-
-    private var resourceMenuButton: some View {
-        Button("Mac Resources") { layout.page = .resources }.fixedSize()
-    }
-
-    private var quitMenuButton: some View {
-        Button("Quit") { NSApplication.shared.terminate(nil) }
-            .accessibilityLabel("Quit Klavomova")
-            .fixedSize()
-    }
-
-    private func languageButton(_ language: LayoutLanguage, name: LocalizedStringKey) -> some View {
-        let active = layout.language == language
-        return Button {
-            selectLanguage(language)
-        } label: {
-            HStack(spacing: 10) {
-                badge(language, active: active).accessibilityHidden(true)
-                Text(name).fontWeight(.semibold)
-                Spacer()
-                if active { Image(systemName: "checkmark").accessibilityHidden(true) }
-            }
-            .padding(9)
-            .contentShape(.rect)
-            .glassEffect(.regular.tint(active ? .purple.opacity(0.25) : nil).interactive(), in: .rect(cornerRadius: 13))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(active ? .isSelected : [])
-    }
-
-    private func badge(_ language: LayoutLanguage, active: Bool) -> some View {
-        Text(verbatim: language == .english ? "EN" : "УК")
-            .font(.caption.weight(.bold))
-            .padding(.horizontal, 7)
-            .frame(minWidth: 34, minHeight: 27)
-            .background(.primary.opacity(active ? 0.13 : 0.07), in: .rect(cornerRadius: 7))
-    }
-
-    private var permissionSummary: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            VStack(alignment: .leading, spacing: 4) {
-                Label("Access required", systemImage: "exclamationmark.circle")
-                    .font(.headline)
-                Text("Allow Klavomova to read keyboard input and interact with other apps.")
-                    .font(.callout).foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .glassEffect(.regular.tint(.orange.opacity(0.17)), in: .rect(cornerRadius: 13))
-            Text("Permissions").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
-            accessStatus("Input Monitoring", granted: settings.access.canMonitorInput)
-            accessStatus("Accessibility", granted: settings.access.canUseAccessibility)
-        }
-    }
-
-    private func accessStatus(_ title: LocalizedStringKey, granted: Bool) -> some View {
-        HStack {
-            Text(title).fontWeight(.medium)
-            Spacer()
-            Text(granted ? "Granted" : "Required").foregroundStyle(.secondary)
-        }
-        .font(.callout)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct SeasonalEffectToggles: View {
-    let enabled: Set<SeasonalEffect>
-    let setEnabled: (Bool, SeasonalEffect) -> Void
-
-    var body: some View {
-        HStack {
-            toggle("Garland", effect: .garland)
-            Spacer(minLength: 12)
-            toggle("Snow", effect: .snow)
-        }
-        .toggleStyle(.switch)
-        .controlSize(.small)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-    }
-
-    private func toggle(_ title: LocalizedStringKey, effect: SeasonalEffect) -> some View {
-        Toggle(isOn: Binding(
-            get: { enabled.contains(effect) },
-            set: { setEnabled($0, effect) }
-        )) {
-            Text(title)
-        }
-        .accessibilityLabel(Text(title))
     }
 }
 
@@ -1246,7 +1387,6 @@ private final class CleaningSetupState {
 
 private struct CleaningSetupContent: View {
     @Bindable var state: CleaningSetupState
-    let seasonal: MacSeasonalPreferences
     let start: () -> Void
     let cancel: () -> Void
 
@@ -1255,7 +1395,11 @@ private struct CleaningSetupContent: View {
             selection: $state.duration, message: state.message, isStarting: state.isStarting,
             start: start, cancel: cancel
         )
-        .seasonalDecoration(seasonal.visibleEffects)
+        .background {
+            WindowBackdrop()
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -1264,6 +1408,8 @@ private final class SettingsNavigation {
     var access = InputAccess(canMonitorInput: false, canUseAccessibility: false)
     var shortcut = ""
     var selected: LayoutSettingsControl = .recordHotKey
+    /// The keyboard cursor is drawn only after a key press, like the system focus ring.
+    var showsCursor = false
     var isRecording = false
     var message: String?
     var importMessage: String?
@@ -1274,7 +1420,6 @@ private struct SettingsContent: View {
     let preferences: MacLayoutKeyboardPreferences
     let exceptions: MacLayoutExceptions
     let profiles: MacLayoutApplicationProfiles
-    let seasonal: MacSeasonalPreferences
     let perform: (LayoutSettingsControl) -> Void
 
     var body: some View {
@@ -1282,35 +1427,52 @@ private struct SettingsContent: View {
             access: state.access, exceptions: exceptions.entries, shortcut: state.shortcut,
             isRecording: state.isRecording, isPaused: preferences.isPaused,
             isAutomaticReplacementEnabled: preferences.isAutomaticReplacementEnabled,
-            selected: state.selected, message: state.message,
-            profiles: profiles.entries, importMessage: state.importMessage, perform: perform
+            selected: state.selected, showsKeyboardCursor: state.showsCursor, message: state.message,
+            profiles: profiles.entries, importMessage: state.importMessage,
+            version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+            perform: perform
         )
+        // Scrolled content must not show through the title bar: cut it at the safe area with a short fade.
+        .mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 12)
+                Color.black
+            }
+        }
         .background {
-            SettingsBackdrop()
+            WindowBackdrop()
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
         }
-        .seasonalDecoration(seasonal.visibleEffects)
     }
 }
 
-private struct SettingsBackdrop: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = .sidebar
-        view.blendingMode = .behindWindow
-        return view
-    }
-
-    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
-}
-
-private struct KeyboardMenuContent: View {
+/// The seasonal introduction on its own sheet of glass.
+private struct SeasonIntroContent: View {
     let seasonal: MacSeasonalPreferences
-    let content: LayoutKeyboardMenuView
+    let toggle: (SeasonalEffect) -> Void
+    let close: () -> Void
 
     var body: some View {
-        content.seasonalDecoration(seasonal.visibleEffects)
+        SeasonalIntroView(effects: seasonal.selectedEffects, toggle: toggle, close: close)
+            .glassEffect(.regular, in: .rect(cornerRadius: KlavomovaStyle.panelRadius))
+            .clipShape(.rect(cornerRadius: KlavomovaStyle.panelRadius))
+    }
+}
+
+/// Keyboard actions, inset so the glass has room for its shadow.
+private struct KeyboardMenuContent: View {
+    let menu: LayoutKeyboardMenu
+    let candidate: LayoutCandidate?
+    let isPaused: Bool
+    let perform: (LayoutKeyboardAction) -> Void
+    let hover: (LayoutKeyboardAction) -> Void
+
+    var body: some View {
+        LayoutKeyboardMenuView(
+            menu: menu, candidate: candidate, isPaused: isPaused, perform: perform, hover: hover
+        )
+        .padding(KlavomovaStyle.glassMargin)
     }
 }
 
@@ -1332,17 +1494,19 @@ private final class SuggestionPanel: NSPanel {
         collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .ignoresCycle]
     }
 
-    func present(_ content: LayoutSuggestionView, frame: CGRect) {
+    func present(_ content: ClickThroughHostingView<LayoutSuggestionView>, frame: CGRect) {
         keyHandler = nil
         keyboardContent = nil
-        contentView = ClickThroughHostingView(rootView: content)
+        contentView = content
         setFrame(frame, display: true)
         orderFrontRegardless()
     }
 
-    func present(_ content: KeyboardMenuContent, frame: CGRect, keyHandler: @escaping (NSEvent) -> Bool) {
+    func present(
+        _ hosting: ClickThroughHostingView<KeyboardMenuContent>, frame: CGRect,
+        keyHandler: @escaping (NSEvent) -> Bool
+    ) {
         self.keyHandler = keyHandler
-        let hosting = ClickThroughHostingView(rootView: content)
         keyboardContent = hosting
         contentView = hosting
         setFrame(frame, display: true)

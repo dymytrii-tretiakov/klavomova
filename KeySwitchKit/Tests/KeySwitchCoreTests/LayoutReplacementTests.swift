@@ -10,7 +10,7 @@ func replacesOnlyTheWordAndRestoresTheCaretAfterTheExistingSpace() throws {
         observedSelection: NSRange(location: 9, length: 0)
     ))
 
-    #expect(edit.attempt(in: editor, isCurrent: { true }, canRestoreSelection: { true }) == .replaced)
+    #expect(edit.attempt(in: editor, isCurrent: { true }) == .replaced)
     #expect(editor.content == "🙂 ПРИВІТ trailing")
     #expect(editor.selections == [NSRange(location: 3, length: 6), NSRange(location: 10, length: 0)])
     #expect(editor.textWrites == ["ПРИВІТ"])
@@ -20,13 +20,13 @@ func replacesOnlyTheWordAndRestoresTheCaretAfterTheExistingSpace() throws {
 func waitsForTheAlreadyObservedSpaceToAppear() throws {
     let editor = TestLayoutEditor("ghbdsn", caret: 6)
     let edit = try makeEdit()
-    #expect(edit.attempt(in: editor, isCurrent: { true }, canRestoreSelection: { true }) == .waitingForSpace)
+    #expect(edit.attempt(in: editor, isCurrent: { true }) == .waitingForSpace)
     #expect(editor.selections.isEmpty)
     #expect(editor.textWrites.isEmpty)
 
     editor.content = "ghbdsn "
     editor.selectedRange = NSRange(location: 7, length: 0)
-    #expect(edit.attempt(in: editor, isCurrent: { true }, canRestoreSelection: { true }) == .replaced)
+    #expect(edit.attempt(in: editor, isCurrent: { true }) == .replaced)
     #expect(editor.content == "привіт ")
 }
 
@@ -36,7 +36,7 @@ func neverWritesAnUnverifiedWordOrTokenSuffix(content: String) throws {
     let editor = TestLayoutEditor(content, caret: caret)
     let edit = try makeEdit(observedCaret: caret)
 
-    #expect(edit.attempt(in: editor, isCurrent: { true }, canRestoreSelection: { true }) != .replaced)
+    #expect(edit.attempt(in: editor, isCurrent: { true }) != .replaced)
     #expect(editor.content == content)
     #expect(editor.selections.isEmpty)
     #expect(editor.textWrites.isEmpty)
@@ -64,11 +64,7 @@ func unsafeOrUnsupportedEditsLeaveTextAndSelectionAlone(reason: IneligibleEdit) 
     }
     let edit = try makeEdit()
 
-    let result = edit.attempt(
-        in: editor,
-        isCurrent: { reason != .newKeyboardInput },
-        canRestoreSelection: { reason != .newKeyboardInput }
-    )
+    let result = edit.attempt(in: editor, isCurrent: { reason != .newKeyboardInput })
     #expect(result == .skipped)
     #expect(editor.selections.isEmpty)
     #expect(editor.textWrites.isEmpty)
@@ -84,9 +80,121 @@ func newInputDuringSelectionDoesNotWriteTextOrMoveTheNewCaret() throws {
         editor?.selectedRange = NSRange(location: 5, length: 0)
     }
 
-    #expect(edit.attempt(in: editor, isCurrent: { current }, canRestoreSelection: { current }) == .skipped)
+    #expect(edit.attempt(in: editor, isCurrent: { current }) == .skipped)
     #expect(editor.textWrites.isEmpty)
     #expect(editor.selectedRange == NSRange(location: 5, length: 0))
+}
+
+@Test
+func newInputAfterSelectingTheWordStillFinishesTheReplacement() throws {
+    let editor = TestLayoutEditor("ghbdsn ", caret: 7)
+    let edit = try makeEdit()
+    var current = true
+    editor.onSelect = { current = false }
+
+    #expect(edit.attempt(in: editor, isCurrent: { current }, waitForEditor: { current }) == .replaced)
+    #expect(editor.content == "привіт ")
+    #expect(editor.textWrites == ["привіт"])
+    #expect(editor.selectedRange == NSRange(location: 7, length: 0))
+}
+
+@Test
+func newInputAfterSelectingTheWordRestoresTheCaretWhenTheWriteIsRejected() throws {
+    let editor = TestLayoutEditor("ghbdsn ", caret: 7)
+    editor.writeResponse = false
+    let edit = try makeEdit()
+    var current = true
+    editor.onSelect = { current = false }
+
+    #expect(edit.attempt(in: editor, isCurrent: { current }, waitForEditor: { current }) == .skipped)
+    #expect(editor.content == "ghbdsn ")
+    #expect(editor.selectedRange == NSRange(location: 7, length: 0))
+}
+
+@Test
+func newInputWhileTheSelectionIsReportedLateRestoresTheCaretWithoutWriting() throws {
+    let editor = TestLayoutEditor("ghbdsn ", caret: 7)
+    editor.staleReadsAfterSelect = 100
+    let edit = try makeEdit()
+    var current = true
+    editor.onSelect = { current = false }
+
+    #expect(edit.attempt(in: editor, isCurrent: { current }, waitForEditor: { current }) == .skipped)
+    #expect(editor.textWrites.isEmpty)
+    #expect(editor.selections == [NSRange(location: 0, length: 6), NSRange(location: 7, length: 0)])
+    #expect(editor.selectedRange == NSRange(location: 7, length: 0))
+}
+
+@Test
+func aSelectionReportedLateIsAwaitedBeforeReplacing() throws {
+    let editor = TestLayoutEditor("ghbdsn ", caret: 7)
+    editor.staleReadsAfterSelect = 3
+    let edit = try makeEdit()
+    var waits = 0
+
+    let result = edit.attempt(in: editor, isCurrent: { true }, waitForEditor: {
+        waits += 1
+        return waits <= 10
+    })
+    #expect(result == .replaced)
+    #expect(editor.content == "привіт ")
+    #expect(editor.selectedRange == NSRange(location: 7, length: 0))
+    // Three late reads after selecting the word, three more after moving the caret past the space.
+    #expect(editor.selections == [NSRange(location: 0, length: 6), NSRange(location: 7, length: 0)])
+    #expect(waits == 6)
+}
+
+@Test
+func aSelectionThatNeverArrivesRestoresTheCaretWithoutWriting() throws {
+    let editor = TestLayoutEditor("ghbdsn ", caret: 7)
+    editor.staleReadsAfterSelect = 100
+    let edit = try makeEdit()
+    var waits = 0
+
+    let result = edit.attempt(in: editor, isCurrent: { true }, waitForEditor: {
+        waits += 1
+        return waits <= 5
+    })
+    #expect(result == .skipped)
+    #expect(editor.textWrites.isEmpty)
+    #expect(editor.selectedRange == NSRange(location: 7, length: 0))
+}
+
+@Test(arguments: [false, true])
+func textChangedUnderTheSelectionIsNeverWritten(selectionStillReportsTheWord: Bool) throws {
+    let editor = TestLayoutEditor("ghbdsn ", caret: 7)
+    let edit = try makeEdit()
+    var current = true
+    editor.onSelect = { [weak editor] in
+        guard let editor else { return }
+        editor.onSelect = nil
+        current = false
+        if selectionStillReportsTheWord {
+            // The host reports the old selection although the user's key already changed the text.
+            editor.content = "x "
+        } else {
+            editor.content = "x "
+            editor.selectedRange = NSRange(location: 1, length: 0)
+        }
+    }
+
+    #expect(edit.attempt(in: editor, isCurrent: { current }, waitForEditor: { current }) == .skipped)
+    #expect(editor.textWrites.isEmpty)
+    #expect(editor.selections == [NSRange(location: 0, length: 6)])
+    #expect(editor.content == "x ")
+}
+
+@Test
+func aHostThatSelectsTheInsertedTextGetsTheCaretAfterTheSpaceEvenWithNewInput() throws {
+    let editor = TestLayoutEditor("ghbdsn ", caret: 7)
+    editor.selectsInsertedText = true
+    let edit = try makeEdit()
+    var current = true
+    editor.onSelect = { current = false }
+
+    #expect(edit.attempt(in: editor, isCurrent: { current }, waitForEditor: { current }) == .replaced)
+    #expect(editor.content == "привіт ")
+    #expect(editor.selectedRange == NSRange(location: 7, length: 0))
 }
 
 @Test(arguments: [false, true])
@@ -95,7 +203,7 @@ func rejectedOrUnconfirmedWriteRestoresOurSelection(reportSuccess: Bool) throws 
     editor.writeResponse = reportSuccess
     let edit = try makeEdit()
 
-    #expect(edit.attempt(in: editor, isCurrent: { true }, canRestoreSelection: { true }) == .skipped)
+    #expect(edit.attempt(in: editor, isCurrent: { true }) == .skipped)
     #expect(editor.content == "ghbdsn ")
     #expect(editor.selectedRange == NSRange(location: 7, length: 0))
 }
@@ -134,8 +242,15 @@ private final class TestLayoutEditor: LayoutTextEditing {
     var settable = true
     var writeResponse: Bool?
     var onSelect: (() -> Void)?
+    /// Models hosts that update the accessibility selection asynchronously: after a `select`, this many reads
+    /// still return the selection from before it.
+    var staleReadsAfterSelect = 0
+    /// Models hosts that leave the inserted text selected after a write.
+    var selectsInsertedText = false
     private(set) var selections: [NSRange] = []
     private(set) var textWrites: [String] = []
+    private var staleReads = 0
+    private var staleSelection: NSRange?
 
     init(_ content: String, caret: Int) {
         self.content = content
@@ -143,8 +258,15 @@ private final class TestLayoutEditor: LayoutTextEditing {
     }
 
     func isFocused() -> Bool { focused }
-    func selection() -> NSRange? { selectedRange }
     func supportsSelectionEditing() -> Bool { settable }
+
+    func selection() -> NSRange? {
+        if staleReads > 0, let staleSelection {
+            staleReads -= 1
+            return staleSelection
+        }
+        return selectedRange
+    }
 
     func text(in range: NSRange) -> String? {
         guard NSMaxRange(range) <= content.utf16.count else { return nil }
@@ -153,6 +275,8 @@ private final class TestLayoutEditor: LayoutTextEditing {
 
     func select(_ range: NSRange) -> Bool {
         selections.append(range)
+        if staleReads == 0 { staleSelection = selectedRange }
+        staleReads = staleReadsAfterSelect
         selectedRange = range
         onSelect?()
         return true
@@ -162,7 +286,8 @@ private final class TestLayoutEditor: LayoutTextEditing {
         textWrites.append(text)
         if let writeResponse { return writeResponse }
         content = (content as NSString).replacingCharacters(in: selectedRange, with: text)
-        selectedRange = NSRange(location: selectedRange.location + text.utf16.count, length: 0)
+        let length = selectsInsertedText ? text.utf16.count : 0
+        selectedRange = NSRange(location: selectedRange.location + (selectsInsertedText ? 0 : text.utf16.count), length: length)
         return true
     }
 }
@@ -183,7 +308,7 @@ func explicitSuggestionCanBeAppliedToItsVerifiedSnapshot() throws {
     }
 
     #expect(edit.attempt(
-        in: editor, matching: target, isCurrent: { true }, canRestoreSelection: { true }
+        in: editor, matching: target, isCurrent: { true }
     ) == .replaced)
     #expect(editor.content == "ok ")
 }
@@ -203,7 +328,7 @@ func explicitlyReplacingADelayedSuggestionRejectsAMovedMatchingWord() throws {
     editor.content = " ghbdsn trailing"
     editor.selectedRange = NSRange(location: 8, length: 0)
     #expect(edit.attempt(
-        in: editor, matching: target, isCurrent: { true }, canRestoreSelection: { true }
+        in: editor, matching: target, isCurrent: { true }
     ) == .skipped)
     #expect(editor.selections.isEmpty)
     #expect(editor.textWrites.isEmpty)

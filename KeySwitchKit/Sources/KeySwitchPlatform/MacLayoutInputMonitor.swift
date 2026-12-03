@@ -668,9 +668,18 @@ private final class KeyboardEventTap: NSObject {
         let canReplace = await MainActor.run {
             isCurrent() && sourceIsUnchanged(key) && target.selectableSource() != nil
         }
+        // Bounds how long the word may stay selected while an asynchronous host catches up: a few milliseconds per
+        // read, never past the overall deadline, and not at all once the user typed again.
+        var editorWaits = 0
+        func waitForEditor() -> Bool {
+            guard editorWaits < 12, isCurrent() else { return false }
+            editorWaits += 1
+            Thread.sleep(forTimeInterval: 0.004)
+            return isCurrent()
+        }
         guard canReplace, replacement.attempt(
-            in: editor, matching: context.target, isCurrent: isCurrent, canRestoreSelection: sameInput,
-            isContextIntact: { context.matchesText(in: editor) }
+            in: editor, matching: context.target, isCurrent: isCurrent,
+            isContextIntact: { context.matchesText(in: editor) }, waitForEditor: waitForEditor
         ) == .replaced, isCurrent(), editor.isFocused() else { return }
         let reference = LayoutFieldReference(element: editor.field)
         await MainActor.run {

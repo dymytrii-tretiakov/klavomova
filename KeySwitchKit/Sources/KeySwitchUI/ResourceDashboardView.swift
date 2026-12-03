@@ -10,14 +10,16 @@ public struct ResourceDashboardView: View {
     private let history: ResourceHistory
     private let timestamp: ContinuousClock.Instant
     private let setEnabled: (Bool, ResourceIndicator) -> Void
+    private let back: (() -> Void)?
 
     @State private var selected: ResourceIndicator = .cpu
     @FocusState private var focusedMetric: ResourceIndicator?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(
         enabled: Set<ResourceIndicator>, sample: SystemResourceSnapshot?, pressure: ResourceMemoryPressure?,
         diskRates: ResourceDiskRates?, history: ResourceHistory, timestamp: ContinuousClock.Instant,
-        setEnabled: @escaping (Bool, ResourceIndicator) -> Void
+        setEnabled: @escaping (Bool, ResourceIndicator) -> Void, back: (() -> Void)? = nil
     ) {
         self.enabled = enabled
         self.sample = sample
@@ -26,42 +28,71 @@ public struct ResourceDashboardView: View {
         self.history = history
         self.timestamp = timestamp
         self.setEnabled = setEnabled
+        self.back = back
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Mac Resources")
-                .font(.title2.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 10) {
+                if let back {
+                    Button(action: back) {
+                        Image(systemName: "chevron.left")
+                            .font(.body.weight(.semibold))
+                            .frame(width: 28, height: 28)
+                            .background(Color.primary.opacity(0.08), in: .circle)
+                            .contentShape(.circle)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text("Back to Menu"))
+                }
+                Text("Mac Resources")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+            }
 
-            GlassEffectContainer(spacing: 5) {
+            HStack(spacing: 8) {
+                ForEach(ResourceIndicator.allCases) { indicator in
+                    metricButton(indicator)
+                }
+            }
+            .onMoveCommand(perform: moveSelection)
+
+            // Every page is laid out at once so the card keeps the height of the tallest one and the panel
+            // does not resize when the selection changes.
+            ZStack(alignment: .top) {
+                ForEach(ResourceIndicator.allCases) { indicator in
+                    details(for: indicator)
+                        .opacity(indicator == selected ? 1 : 0)
+                        .accessibilityHidden(indicator != selected)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(12)
+            .background(KlavomovaStyle.groupFill, in: .rect(cornerRadius: 14))
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selected)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Show in Menu Bar")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isHeader)
                 HStack(spacing: 8) {
                     ForEach(ResourceIndicator.allCases) { indicator in
-                        metricButton(indicator)
+                        Toggle(isOn: Binding(
+                            get: { enabled.contains(indicator) },
+                            set: { setEnabled($0, indicator) }
+                        )) {
+                            Text(verbatim: indicator.name).font(.subheadline.weight(.medium))
+                        }
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .tint(indicator.color)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityLabel(Text("Show \(indicator.name) in menu bar"))
                     }
                 }
-                .onMoveCommand(perform: moveSelection)
             }
-
-            details
-                .frame(maxWidth: .infinity, minHeight: 130, alignment: .topLeading)
-                .padding(12)
-                .glassEffect(.regular, in: .rect(cornerRadius: 16))
-
-            HStack(spacing: 4) {
-                ForEach(ResourceIndicator.allCases) { indicator in
-                    Toggle(indicator.name, isOn: Binding(
-                        get: { enabled.contains(indicator) },
-                        set: { setEnabled($0, indicator) }
-                    ))
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityLabel(Text("Show \(indicator.name) in menu bar"))
-                }
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 7)
+            .padding(.horizontal, 4)
         }
         .onAppear { focusedMetric = selected }
     }
@@ -74,54 +105,57 @@ public struct ResourceDashboardView: View {
             selected = indicator
             focusedMetric = indicator
         } label: {
-            VStack(spacing: 4) {
-                ring(fraction, color: Color(nsColor: indicator.ringColor))
+            VStack(spacing: 7) {
+                ResourceRing(fraction: fraction, color: indicator.color, lineWidth: 5)
+                    .frame(width: 46, height: 46)
+                    .overlay {
+                        Text(fraction.map { String(Int(($0 * 100).rounded())) } ?? "–")
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                    }
                     .accessibilityHidden(true)
-                Text(indicator.name).font(.caption.weight(.semibold))
-                Text(fraction.map(percent) ?? "—")
-                    .font(.headline.monospacedDigit())
+                Text(verbatim: indicator.name)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(active ? .primary : .secondary)
             }
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity)
-            .glassEffect(
-                .regular.tint(active ? Color.accentColor.opacity(0.26) : nil).interactive(),
-                in: .rect(cornerRadius: 13)
+            .background(
+                active ? AnyShapeStyle(indicator.color.opacity(0.16)) : AnyShapeStyle(KlavomovaStyle.groupFill),
+                in: .rect(cornerRadius: 14)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 13)
-                    .strokeBorder(active ? Color.accentColor : .clear, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    // Focus can sit on a tile that is not the selected one (Tab), so it is outlined on its own.
+                    .strokeBorder(
+                        focusedMetric == indicator ? indicator.color : (active ? indicator.color.opacity(0.55) : .clear),
+                        lineWidth: focusedMetric == indicator ? 2 : 1
+                    )
                     .allowsHitTesting(false)
             }
-            .contentShape(.rect(cornerRadius: 13))
+            .contentShape(.rect(cornerRadius: 14))
         }
         .buttonStyle(.plain)
         .focusable()
         .focused($focusedMetric, equals: indicator)
+        // The system ring is drawn outside the page and outlives its transition, so the tile outlines itself.
+        .focusEffectDisabled()
+        .animation(.snappy(duration: 0.2), value: active)
+        .animation(.smooth, value: fraction)
         .accessibilityLabel(Text(indicator.name))
         .accessibilityValue(fraction.map { Text(percent($0)) } ?? (isEnabled ? Text("Unavailable") : Text("Off")))
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
-    private func ring(_ fraction: Double?, color: Color) -> some View {
-        ZStack {
-            Circle().strokeBorder(.secondary.opacity(0.35), lineWidth: 2)
-            if let fraction {
-                Circle().trim(from: 0, to: min(1, fraction)).stroke(
-                    color, style: StrokeStyle(lineWidth: 2, lineCap: .round)
-                )
-                .padding(1)
-                .rotationEffect(.degrees(-90))
-            }
-        }
-        .frame(width: 25, height: 25)
-    }
-
-    @ViewBuilder private var details: some View {
-        if !enabled.contains(selected) {
-            Text("\(selected.name) is off.")
+    @ViewBuilder private func details(for indicator: ResourceIndicator) -> some View {
+        if !enabled.contains(indicator) {
+            Text("\(indicator.name) is off.")
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            VStack(spacing: 6) {
-                switch selected {
+            VStack(spacing: 7) {
+                switch indicator {
                 case .cpu:
                     row("User", sample?.cpu.map { percent($0.user) })
                     row("System", sample?.cpu.map { percent($0.system) })
@@ -147,12 +181,12 @@ public struct ResourceDashboardView: View {
 
     private func row(_ name: LocalizedStringKey, _ value: String?) -> some View {
         HStack {
-            Text(name)
+            Text(name).foregroundStyle(.secondary)
             Spacer()
             if let value {
                 Text(value).fontWeight(.medium).monospacedDigit()
             } else {
-                Text("Unavailable")
+                Text("Unavailable").foregroundStyle(.tertiary)
             }
         }
         .font(.callout)
@@ -161,6 +195,7 @@ public struct ResourceDashboardView: View {
 
     private func chart(_ indicator: ResourceIndicator) -> some View {
         let segments = history.segments(for: indicator, endingAt: timestamp)
+        let color = indicator.color
         return VStack(spacing: 3) {
             Canvas { context, size in
                 let height = max(0, size.height - 4)
@@ -171,27 +206,35 @@ public struct ResourceDashboardView: View {
                     grid.move(to: CGPoint(x: 2, y: y))
                     grid.addLine(to: CGPoint(x: width + 2, y: y))
                 }
-                context.stroke(grid, with: .color(.secondary.opacity(0.22)), lineWidth: 1)
-                let color = Color(nsColor: indicator.ringColor)
+                context.stroke(grid, with: .color(.primary.opacity(0.1)), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                let fill = GraphicsContext.Shading.linearGradient(
+                    Gradient(colors: [color.opacity(0.34), color.opacity(0.02)]),
+                    startPoint: CGPoint(x: 0, y: 2), endPoint: CGPoint(x: 0, y: height + 2)
+                )
                 for points in segments {
-                    var line = Path()
-                    for (index, point) in points.enumerated() {
-                        let position = CGPoint(x: 2 + width * point.time, y: 2 + height * (1 - point.fraction))
-                        if points.count == 1 {
-                            context.fill(
-                                Path(ellipseIn: CGRect(x: position.x - 1.5, y: position.y - 1.5, width: 3, height: 3)),
-                                with: .color(color)
-                            )
-                        } else if index == 0 {
-                            line.move(to: position)
-                        } else {
-                            line.addLine(to: position)
-                        }
+                    let positions = points.map {
+                        CGPoint(x: 2 + width * $0.time, y: 2 + height * (1 - $0.fraction))
                     }
-                    context.stroke(line, with: .color(color), lineWidth: 1.4)
+                    guard let first = positions.first, let last = positions.last else { continue }
+                    if positions.count == 1 {
+                        context.fill(
+                            Path(ellipseIn: CGRect(x: first.x - 1.5, y: first.y - 1.5, width: 3, height: 3)),
+                            with: .color(color)
+                        )
+                        continue
+                    }
+                    var line = Path()
+                    line.move(to: first)
+                    positions.dropFirst().forEach { line.addLine(to: $0) }
+                    var area = line
+                    area.addLine(to: CGPoint(x: last.x, y: height + 2))
+                    area.addLine(to: CGPoint(x: first.x, y: height + 2))
+                    area.closeSubpath()
+                    context.fill(area, with: fill)
+                    context.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
                 }
             }
-            .frame(height: 48)
+            .frame(height: 50)
 
             HStack {
                 Text("−5 min")
@@ -201,7 +244,9 @@ public struct ResourceDashboardView: View {
                 Text("Now")
             }
             .font(.caption2)
+            .foregroundStyle(.tertiary)
         }
+        .padding(.top, 2)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("\(indicator.name) over the last five minutes"))
     }
@@ -242,15 +287,42 @@ public struct ResourceDashboardView: View {
     }
 }
 
+/// Usage gauge: a track with a rounded arc that starts at twelve o'clock.
+struct ResourceRing: View {
+    let fraction: Double?
+    let color: Color
+    var lineWidth: CGFloat = 4
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(Color.primary.opacity(0.12), lineWidth: lineWidth)
+            if let fraction {
+                Circle()
+                    .trim(from: 0, to: max(0.001, min(1, fraction)))
+                    .stroke(color.gradient, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+        }
+        .padding(lineWidth / 2)
+    }
+}
+
 public enum ResourceStatusImage {
+    private static let diameter: CGFloat = 19
+    private static let gap: CGFloat = 4
+    private static let height: CGFloat = 22
+
+    /// Menu bar image: the app mark followed by one gauge per enabled resource with its percentage inside.
     @MainActor public static func make(
         enabled: Set<ResourceIndicator>, sample: SystemResourceSnapshot?, appearance: NSAppearance,
         leadingIcon: NSImage? = nil
     ) -> NSImage? {
         let visible = ResourceIndicator.allCases.filter { enabled.contains($0) }
         guard !visible.isEmpty else { return nil }
-        let inset = leadingIcon.map { $0.size.width + 4 } ?? 0
-        let size = NSSize(width: inset + 13 + 16 * CGFloat(visible.count - 1), height: 17)
+        let inset = leadingIcon.map { $0.size.width + 6 } ?? 0
+        let size = NSSize(
+            width: inset + diameter * CGFloat(visible.count) + gap * CGFloat(visible.count - 1) + 1, height: height
+        )
         return NSImage(size: size, flipped: false) { _ in
             appearance.performAsCurrentDrawingAppearance {
                 if let leadingIcon {
@@ -268,30 +340,40 @@ public enum ResourceStatusImage {
                     }
                 }
                 for (index, indicator) in visible.enumerated() {
-                    let x = inset + 6.5 + 16 * CGFloat(index)
-                    let rect = CGRect(x: x - 5.25, y: 3.25, width: 10.5, height: 10.5)
-                    let track = NSBezierPath(ovalIn: rect)
-                    track.lineWidth = 1.5
-                    NSColor.labelColor.withAlphaComponent(0.35).setStroke()
+                    let lineWidth: CGFloat = 2.2
+                    let radius = (diameter - lineWidth) / 2
+                    let center = CGPoint(
+                        x: inset + diameter / 2 + 0.5 + (diameter + gap) * CGFloat(index), y: size.height / 2
+                    )
+                    let track = NSBezierPath(ovalIn: CGRect(
+                        x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius
+                    ))
+                    track.lineWidth = lineWidth
+                    NSColor.labelColor.withAlphaComponent(0.22).setStroke()
                     track.stroke()
-                    if let fraction = indicator.fraction(in: sample) {
-                        guard fraction > 0 else { continue }
+                    let fraction = indicator.fraction(in: sample)
+                    if let fraction, fraction > 0 {
                         let progress = NSBezierPath()
                         progress.appendArc(
-                            withCenter: CGPoint(x: x, y: 8.5), radius: 5.25, startAngle: 90,
+                            withCenter: center, radius: radius, startAngle: 90,
                             endAngle: 90 - 360 * min(1, fraction), clockwise: true
                         )
-                        progress.lineWidth = 1.6
+                        progress.lineWidth = lineWidth
                         progress.lineCapStyle = .round
                         indicator.ringColor.setStroke()
                         progress.stroke()
-                    } else {
-                        let mark = NSBezierPath()
-                        mark.move(to: CGPoint(x: x - 1.6, y: 8.5))
-                        mark.line(to: CGPoint(x: x + 1.6, y: 8.5))
-                        mark.lineWidth = 1.25
-                        NSColor.labelColor.withAlphaComponent(0.65).setStroke()
-                        mark.stroke()
+                    }
+                    let label = fraction.map { String(Int((min(1, max(0, $0)) * 100).rounded())) } ?? "–"
+                    let font = NSFont.monospacedDigitSystemFont(ofSize: label.count > 2 ? 6 : 8, weight: .semibold)
+                    let line = CTLineCreateWithAttributedString(NSAttributedString(string: label, attributes: [
+                        .font: font, .foregroundColor: NSColor.labelColor, .kern: label.count > 2 ? -0.3 : 0,
+                    ]))
+                    if let context = NSGraphicsContext.current?.cgContext {
+                        // Centre the inked glyphs, not the line box, so the number sits in the middle of the ring.
+                        context.textPosition = .zero
+                        let ink = CTLineGetImageBounds(line, context)
+                        context.textPosition = CGPoint(x: center.x - ink.midX, y: center.y - ink.midY)
+                        CTLineDraw(line, context)
                     }
                 }
             }
@@ -308,4 +390,6 @@ extension ResourceIndicator {
         case .ssd: .systemOrange
         }
     }
+
+    var color: Color { Color(nsColor: ringColor) }
 }

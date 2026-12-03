@@ -92,7 +92,7 @@ func aChipInvalidatesTheOldContextEvenIfWordAndCaretStillMatch() throws {
     let replacement = try #require(LayoutReplacement(decision: decision, observedSelection: before.caret))
     #expect(replacement.verify(in: after) == .verified(context.target))
     #expect(replacement.attempt(
-        in: after, matching: context.target, isCurrent: { true }, canRestoreSelection: { true },
+        in: after, matching: context.target, isCurrent: { true },
         isContextIntact: { context.matchesText(in: after) }
     ) == .skipped)
     #expect(after.writes.isEmpty)
@@ -119,7 +119,7 @@ func anAdjacentChipIsABoundaryForANewPlainWord() throws {
         return
     }
     #expect(replacement.attempt(
-        in: editor, matching: context.target, isCurrent: { true }, canRestoreSelection: { true },
+        in: editor, matching: context.target, isCurrent: { true },
         isContextIntact: { context.matchesText(in: editor) }
     ) == .replaced)
     #expect(editor.contents == "\u{FFFC}привіт ")
@@ -140,10 +140,38 @@ func detectsAChipRewriteBetweenSelectingAndReplacingTheWord() throws {
 
     editor.onSelection = { [weak editor] in editor?.contents = "\u{FFFC}       ghbdsn " }
     #expect(replacement.attempt(
-        in: editor, matching: context.target, isCurrent: { true }, canRestoreSelection: { true },
+        in: editor, matching: context.target, isCurrent: { true },
         isContextIntact: { context.matchesText(in: editor) }
     ) == .skipped)
     #expect(editor.writes.isEmpty)
+}
+
+@Test
+func aWordThatMovedWhileSelectedIsNotLeftSelected() throws {
+    let candidate = LayoutCandidate(typed: "ghbdsn", alternate: "привіт")
+    let editor = ContextEditor("/review ghbdsn ")
+    let decision = LayoutDetection(candidate: candidate, typedLanguage: .english, action: .replace)
+    let replacement = try #require(LayoutReplacement(decision: decision, observedSelection: editor.caret))
+    guard case .verified(let context) = LayoutCorrectionContext.capture(
+        in: editor, candidate: candidate, observedSelection: editor.caret
+    ) else {
+        Issue.record("Expected an ordinary argument")
+        return
+    }
+
+    // The host folds the command into one attachment character as soon as the word is selected, so the word and
+    // its selection move six units to the left.
+    editor.onSelection = { [weak editor] in
+        editor?.onSelection = nil
+        editor?.contents = "\u{FFFC} ghbdsn "
+        editor?.caret = NSRange(location: 2, length: 6)
+    }
+    #expect(replacement.attempt(
+        in: editor, matching: context.target, isCurrent: { true },
+        isContextIntact: { context.matchesText(in: editor) }
+    ) == .skipped)
+    #expect(editor.writes.isEmpty)
+    #expect(editor.caret == NSRange(location: 9, length: 0))
 }
 
 @Test

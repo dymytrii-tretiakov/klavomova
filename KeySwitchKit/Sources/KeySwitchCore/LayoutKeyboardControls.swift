@@ -64,6 +64,10 @@ public struct LayoutKeyboardMenu: Sendable {
     public mutating func move(backward: Bool) {
         selectedIndex = (selectedIndex + (backward ? actions.count - 1 : 1)) % actions.count
     }
+
+    public mutating func select(_ action: LayoutKeyboardAction) {
+        if let index = actions.firstIndex(of: action) { selectedIndex = index }
+    }
 }
 
 public enum LayoutSettingsControl: Hashable, Sendable {

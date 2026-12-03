@@ -1,0 +1,90 @@
+{
+  "note": "Chosen sounds per role. Picked by measured length, level and tone balance, not by ear: replace any pick after listening. Paths are relative to assets/sfx/. start and length trim the file in seconds; rate shifts pitch (1.0 = unchanged).",
+  "roles": {
+    "key": {
+      "pick": { "file": "mixkit/2542-hard-single-key-press-in-a-laptop.wav", "start": 0.1, "length": 0.12 },
+      "alt": { "file": "mixkit/2541-single-key-press-in-a-laptop.wav", "start": 0.1, "length": 0.1 },
+      "why": "Single laptop key, 90 ms of body. Stand-in until our own keyboard is recorded."
+    },
+    "space": {
+      "pick": { "file": "mixkit/2542-hard-single-key-press-in-a-laptop.wav", "start": 0.1, "length": 0.14, "rate": 0.85 },
+      "why": "The same key pitched down reads as the larger space bar."
+    },
+    "word_replaced": {
+      "pick": { "file": "kenney-interface-sounds/addons/kenney_interface_sounds/drop_002.wav" },
+      "alt": { "file": "mixkit/2356-dry-pop-up-notification-alert.wav" },
+      "why": "120 ms soft pop with a warm, mid-heavy body; does not compete with key clicks."
+    },
+    "layout_flip": {
+      "pick": { "file": "kenney-interface-sounds/addons/kenney_interface_sounds/glass_005.wav" },
+      "alt": { "file": "kenney-interface-sounds/addons/kenney_interface_sounds/tick_004.wav" },
+      "why": "70 ms bright glass tick; sits above the pop in pitch."
+    },
+    "suggestion_open": {
+      "pick": { "file": "kenney-interface-sounds/addons/kenney_interface_sounds/maximize_008.wav" },
+      "alt": { "file": "kenney-interface-sounds/addons/kenney_interface_sounds/open_004.wav" },
+      "why": "250 ms warm upward bloop; pairs with minimize_008 for closing."
+    },
+    "suggestion_close": {
+      "pick": { "file": "kenney-interface-sounds/addons/kenney_interface_sounds/minimize_008.wav" },
+      "alt": { "file": "kenney-interface-sounds/addons/kenney_interface_sounds/close_004.wav" },
+      "why": "Mirror of suggestion_open."
+    },
+    "hotkey": {
+      "pick": { "file": "kenney-ui-audio/addons/kenney_ui_audio/click2.wav" },
+      "alt": { "file": "mixkit/2542-hard-single-key-press-in-a-laptop.wav", "start": 0.1, "length": 0.12 },
+      "why": "60 ms low-heavy click reads as a muted keycap thud."
+    },
+    "confirm": {
+      "pick": { "file": "kenney-interface-sounds/addons/kenney_interface_sounds/select_004.wav" },
+      "alt": { "file": "kenney-interface-sounds/addons/kenney_interface_sounds/confirmation_003.wav" },
+      "why": "Short bright confirm, 220 ms of body."
+    },
+    "mouse_click": {
+      "pick": { "file": "kenney-ui-audio/addons/kenney_ui_audio/mouseclick1.wav" },
+      "alt": { "file": "mixkit/1117-classic-click.wav", "start": 0.1, "length": 0.15 },
+      "why": "80 ms crisp, high click, close to a trackpad press."
+    },
+    "panel_open": {
+      "pick": { "file": "mixkit/1464-quick-swoosh-accent.wav", "length": 0.45 },
+      "alt": { "file": "mixkit/2611-weird-swish-glassy-whoosh.wav", "length": 0.6 },
+      "why": "300 ms airy swoosh, under the 400 ms target. The glassy alternative matches Liquid Glass but needs trimming."
+    },
+    "transition": {
+      "pick": { "file": "mixkit/175-short-transition-sweep.wav", "start": 0.15, "length": 0.45 },
+      "alt": { "file": "mixkit/2637-fast-air-transition-sweep.wav", "start": 0.2, "length": 0.6 },
+      "why": "Quiet, thin 370 ms sweep that stays under the music."
+    },
+    "rings_fill": {
+      "pick": { "file": "mixkit/2669-short-sci-fi-swell.wav", "start": 0.1, "length": 1.6 },
+      "alt": { "file": "mixkit/2633-sweeping-sparkle-presentation-intro.wav", "length": 1.6 },
+      "why": "Bright rising swell, trimmed to the ring animation."
+    },
+    "cleaning_dark": {
+      "pick": { "file": "mixkit/772-quick-zoom-impact.wav", "start": 0.07, "length": 0.8 },
+      "alt": { "file": "mixkit/2604-deep-air-woosh.wav", "length": 1.5 },
+      "why": "600 ms impact with real low end for the screen going dark."
+    },
+    "unlock_letter": {
+      "pick": { "file": "kenney-interface-sounds/addons/kenney_interface_sounds/pluck_001.wav" },
+      "alt": { "file": "kenney-interface-sounds/addons/kenney_interface_sounds/pluck_002.wav" },
+      "why": "110 ms pluck; the six letters of unlock climb a major scale.",
+      "pitch_steps_semitones": [0, 2, 4, 5, 7, 9]
+    },
+    "end_chime": {
+      "pick": { "file": "mixkit/3109-relaxing-bell-chime.wav" },
+      "alt": { "file": "mixkit/1107-page-forward-single-chime.wav" },
+      "why": "Soft bell with a 1.25 s tail that fits the 2 s end card."
+    },
+    "toggle": {
+      "pick": { "file": "kenney-interface-sounds/addons/kenney_interface_sounds/toggle_002.wav" },
+      "alt": { "file": "mixkit/2585-on-or-off-light-switch-tap.wav", "length": 0.15 },
+      "why": "140 ms switch for the web cut's Settings shots."
+    },
+    "sparkle": {
+      "pick": { "file": "mixkit/871-fairy-magic-sparkle.wav", "start": 0.2, "length": 0.9 },
+      "alt": { "file": "mixkit/3083-magic-sparkle-touch.wav", "length": 1.5 },
+      "why": "Short airy sparkle for garland and snow in the web cut."
+    }
+  }
+}
