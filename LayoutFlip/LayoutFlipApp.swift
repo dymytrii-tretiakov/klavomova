@@ -97,7 +97,10 @@ private final class LayoutFlipAppDelegate: NSObject, NSApplicationDelegate, NSWi
         onProgress: { [weak self] in self?.cleaningScreen?.progress = $0 },
         onEnd: { [weak self] in self?.finishCleaning($0) }
     )
-    private lazy var hotKey = MacLayoutHotKey { [weak self] in self?.handleHotKey() }
+    private lazy var hotKey = MacLayoutHotKey(
+        onPress: { [weak self] in self?.handleHotKey() },
+        onDoubleShift: { [weak self] in self?.handleDoubleShift() }
+    )
     private lazy var undoHotKey = MacLayoutHotKey { [weak self] in
         Task { @MainActor in self?.undoFromShortcut() }
     }
@@ -661,6 +664,15 @@ private final class LayoutFlipAppDelegate: NSObject, NSApplicationDelegate, NSWi
         if restoreFocus { restoreIfLayoutFlipHasFocus(origin) }
     }
 
+    /// A double tap of Shift is recorded while Settings waits for a shortcut, and acts as one when it is the shortcut.
+    private func handleDoubleShift() {
+        if settingsState.isRecording {
+            registerShortcut(.doubleShift, saving: true)
+        } else if hotKey.registeredShortcut == .doubleShift {
+            handleHotKey()
+        }
+    }
+
     private func handleHotKey() {
         guard !cleaningInput.isActive else { return }
         if cleaningSetupWindow != nil {
@@ -753,7 +765,7 @@ private final class LayoutFlipAppDelegate: NSObject, NSApplicationDelegate, NSWi
             } else if let shortcut = MacLayoutHotKey.shortcut(for: event) {
                 registerShortcut(shortcut, saving: true)
             } else {
-                settingsState.message = String(localized: "Include Control, Option, or Command in the shortcut.")
+                settingsState.message = String(localized: "Include Control, Option, or Command, or press Shift twice.")
             }
             return nil
         }

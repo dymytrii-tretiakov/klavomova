@@ -64,7 +64,7 @@ Other localizations fall back to the `en` preview until they get their own.
 The demo runs the Debug build with launch arguments only, so the app code stays untouched and the user's saved settings are not changed. Arguments go to the argument domain of `UserDefaults`, which overrides stored values for that launch:
 
 - `-layoutAutomaticReplacementEnabled YES -layoutCorrectionPaused NO`: replacement on, not paused.
-- `-layoutExceptions <> -layoutApplicationProfiles <> -layoutActionHotKey <>`: empty data, so no saved exceptions, per-app profiles or a custom shortcut leak into the take; the shortcut falls back to the default `⌃⇧⌘K`.
+- `-layoutExceptions <> -layoutApplicationProfiles <> -layoutActionHotKey <>`: empty data, so no saved exceptions, per-app profiles or a custom shortcut leak into the take; the shortcut falls back to the default double Shift (`⇧⇧`).
 - `-LayoutFlipSeasonPreview 2027-01-01` (web cut only): seasonal effects available on any date in Debug builds.
 
 TextEdit menus follow the system language. The cuts crop them out, so one system language serves both takes.
@@ -88,7 +88,7 @@ Music at 120 BPM in 4/4: one bar is 2 s, so the cut has 15 bars. Every cut and c
 | --- | --- | --- | --- | --- | --- |
 | 1 | 0:00–0:06 | 1–3 | TextEdit, `ABC`. Type `ghbdsn`, then Space. The word turns into `привіт`, and the input source flips to `Ukrainian`. Slow push-in on the word. | **Typed in the wrong layout?** → (bar 2) **LayoutFlip fixes it as you type.** / **Набрали не в тій розкладці?** → **LayoutFlip виправляє це під час набору.** | Music intro. Real key clicks. Soft "pop" on the replacement. Tiny glass tick when the input source changes. |
 | 2 | 0:06–0:10 | 4–5 | Same document. Type `руддщ`, then Space → `hello`. The layout returns to `ABC`. | **English ↔ Ukrainian, both ways** / **Англійська ↔ українська, в обидва боки** | Key clicks. Pop. |
-| 3 | 0:10–0:16 | 6–8 | Type `щл`, then Space. A passive suggestion `ok` appears above the caret. A keycap overlay shows `⌃⇧⌘K`, the action panel opens, Return picks **Replace**, and the word becomes `ok`. | **Not sure? It asks first.** / **Є сумнів? Спершу запитає.** | Soft bloop when the suggestion appears. Three key thuds for the hotkey. Confirm tick on Replace. |
+| 3 | 0:10–0:16 | 6–8 | Type `щл`, then Space. A passive suggestion `ok` appears above the caret. A keycap overlay shows `⇧⇧`, the action panel opens, Return picks **Replace**, and the word becomes `ok`. | **Not sure? It asks first.** / **Є сумнів? Спершу запитає.** | Soft bloop when the suggestion appears. Two key thuds for the double Shift. Confirm tick on Replace. |
 | 4 | 0:16–0:20 | 9–10 | Zoom to the menu bar. Click the LayoutFlip icon: the Liquid Glass panel opens with the correction toggle, EN / UK, Actions, Cleaning and Resources. | **Lives in your menu bar** / **Живе у смузі меню** | Airy whoosh as the panel opens. Mouse click. |
 | 5 | 0:20–0:24 | 11–12 | Open **Mac Resources**: the CPU, RAM and SSD rings fill. | **CPU, memory and disk at a glance** / **Процесор, пам’ять і диск одним поглядом** | Short rising shimmer while the rings fill. |
 | 6 | 0:24–0:28 | 13–14 | **Start Cleaning**: the screen goes dark and the countdown runs. The user types `unlock`, the letters spring in one by one, and Return ends the session. Shot sped up 2× if needed. | **Wipe the keyboard. Nothing gets typed.** / **Протріть клавіатуру. Нічого не надрукується.** | Music drops to the pad. Low soft thump on dark. Ascending plucks, one per letter of `unlock`. |

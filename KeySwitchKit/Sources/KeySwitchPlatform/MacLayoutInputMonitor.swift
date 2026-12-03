@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import Carbon
 import KeySwitchCore
+import OSLog
 import Synchronization
 
 @MainActor
@@ -326,6 +327,7 @@ private final class KeyboardEventTap: NSObject {
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ),
         let source = CFMachPortCreateRunLoopSource(nil, port, 0) else {
+            ReplacementTrace.event("tap creation failed")
             stop()
             return nil
         }
@@ -512,14 +514,21 @@ private final class KeyboardEventTap: NSObject {
                 } else {
                     nil
                 }
+                if let key, key.keyCode == kVK_Space {
+                    ReplacementTrace.step("space field=\(field != nil) mode=\(key.correctionMode)", observation)
+                }
                 guard let word = processor.takeWord(observation, field: field), !Task.isCancelled else { continue }
                 let candidate = word.candidate
+                if editor == nil {
+                    ReplacementTrace.skip("no editor", observation, detail: field == nil ? "no field" : "newer input")
+                }
                 guard let key, let editor, let observedSelection = editor.selection(),
                       let context = await verifiedContext(
                         candidate: candidate, in: editor, observedSelection: observedSelection,
                         observation: observation, key: key, revision: revision
                       ) else {
                     processor.discardUnverifiedContext()
+                    if editor != nil { ReplacementTrace.skip("context", observation) }
                     continue
                 }
 
@@ -533,8 +542,12 @@ private final class KeyboardEventTap: NSObject {
                     } ?? false,
                     mode: key.correctionMode
                 )
+                ReplacementTrace.step("decision \(decision.action) delivery \(correction)", observation)
                 guard correction != .none, !(await exceptions.contains(decision.exception)),
-                      revision.isCurrent(observation.sequence) else { continue }
+                      revision.isCurrent(observation.sequence) else {
+                    if correction != .none { ReplacementTrace.skip("exception or newer input", observation) }
+                    continue
+                }
 
                 if correction == .automaticReplacement {
                     guard key.frontmostPID != ProcessInfo.processInfo.processIdentifier,
@@ -552,8 +565,11 @@ private final class KeyboardEventTap: NSObject {
                 }
                 guard correction == .suggestion, let replacement = LayoutReplacement(
                     decision: decision, observedSelection: context.target.caret, trigger: .userRequested
-                ), context.matchesText(in: editor),
-                   replacement.verify(in: editor) == .verified(context.target) else { continue }
+                ) else { continue }
+                guard context.matchesText(in: editor), replacement.verify(in: editor) == .verified(context.target) else {
+                    ReplacementTrace.skip("suggestion target changed", observation)
+                    continue
+                }
 
                 let target = context.target
                 let id = UUID()
@@ -619,14 +635,25 @@ private final class KeyboardEventTap: NSObject {
             let current = await MainActor.run {
                 revision.isCurrent(observation.sequence) && sourceIsUnchanged(key)
             }
-            guard current, ContinuousClock.now < deadline, !Task.isCancelled else { return nil }
+            guard current, ContinuousClock.now < deadline, !Task.isCancelled else {
+                ReplacementTrace.skip("context stale", observation, detail: current ? "deadline" : "newer input or source")
+                return nil
+            }
             switch LayoutCorrectionContext.capture(in: editor, candidate: candidate, observedSelection: observedSelection) {
             case .verified(let context):
+                if !revision.isCurrent(observation.sequence) { ReplacementTrace.skip("verified but newer input", observation) }
                 return revision.isCurrent(observation.sequence) ? context : nil
-            case .protected, .unverified:
+            case .protected(let kind):
+                ReplacementTrace.skip("protected", observation, detail: "\(kind)")
+                return nil
+            case .unverified:
+                ReplacementTrace.skip("unverified", observation)
                 return nil
             case .waitingForSpace:
-                guard attempt < 3 else { return nil }
+                guard attempt < 3 else {
+                    ReplacementTrace.skip("space not committed", observation)
+                    return nil
+                }
                 try? await Task.sleep(for: .milliseconds(10))
             }
         }
@@ -677,10 +704,23 @@ private final class KeyboardEventTap: NSObject {
             Thread.sleep(forTimeInterval: 0.004)
             return isCurrent()
         }
-        guard canReplace, replacement.attempt(
+        guard canReplace else {
+            ReplacementTrace.skip("apply", observation, detail: sameInput() ? "deadline or source" : "newer input")
+            return
+        }
+        let result = replacement.attempt(
             in: editor, matching: context.target, isCurrent: isCurrent,
             isContextIntact: { context.matchesText(in: editor) }, waitForEditor: waitForEditor
-        ) == .replaced, isCurrent(), editor.isFocused() else { return }
+        )
+        ReplacementTrace.step(
+            "attempt \(result) current=\(sameInput()) inTime=\(ContinuousClock.now < deadline) waits=\(editorWaits)",
+            observation
+        )
+        guard result == .replaced, isCurrent(), editor.isFocused() else { return }
+        // The host may have capitalized the word after the context was captured, so the undo records what the field
+        // holds now rather than what was expected.
+        let writtenRange = NSRange(location: context.target.wordRange.location, length: candidate.alternate.utf16.count)
+        let written = editor.text(in: writtenRange) ?? candidate.replacement(forFieldWord: context.target.fieldWord)
         let reference = LayoutFieldReference(element: editor.field)
         await MainActor.run {
             guard sameInput() else { return }
@@ -691,7 +731,7 @@ private final class KeyboardEventTap: NSObject {
             }
             explicitCorrection.record(
                 editor: undoEditor, pid: key.frontmostPID, range: context.target.wordRange, original: candidate.typed,
-                replacement: candidate.alternate, source: key.layout
+                replacement: written, source: key.layout
             )
             guard isCurrent(), sourceIsUnchanged(key), let source = target.selectableSource() else { return }
             _ = TISSelectInputSource(source)
@@ -844,5 +884,29 @@ struct KeyboardFocus {
         default:
             return nil
         }
+    }
+}
+
+/// Diagnostics for the automatic replacement pipeline: which step gave up and how long after the key it was.
+/// Never logs the typed text. Debug level, so nothing is stored: watch it live with
+/// `/usr/bin/log stream --level debug --predicate 'subsystem == "app.layoutflip.mac"'`.
+enum ReplacementTrace {
+    private static let logger = Logger(subsystem: "app.layoutflip.mac", category: "replacement")
+
+    static func event(_ message: String) {
+        logger.debug("\(message, privacy: .public)")
+    }
+
+    static func skip(_ step: String, _ observation: KeyboardObservation, detail: String = "") {
+        logger.debug("skip \(step, privacy: .public) \(detail, privacy: .public) +\(elapsed(observation), privacy: .public)ms")
+    }
+
+    static func step(_ step: String, _ observation: KeyboardObservation) {
+        logger.debug("\(step, privacy: .public) +\(elapsed(observation), privacy: .public)ms")
+    }
+
+    private static func elapsed(_ observation: KeyboardObservation) -> Int {
+        let duration = ContinuousClock.now - observation.observedAt
+        return Int(duration.components.seconds * 1000 + duration.components.attoseconds / 1_000_000_000_000_000)
     }
 }

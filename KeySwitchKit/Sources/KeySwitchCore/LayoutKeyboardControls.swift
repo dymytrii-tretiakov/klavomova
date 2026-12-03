@@ -23,10 +23,62 @@ public struct LayoutHotKey: Codable, Equatable, Sendable {
         self.modifiers = modifiers
     }
 
+    /// Shift pressed and released twice in quick succession, with nothing else in between. It needs no chord, so it is
+    /// the default. Its key code is the Shift key's own, which never arrives as a key press.
+    public static let doubleShift = Self(keyCode: 0x38, modifiers: [.shift])
+
     public var isValid: Bool {
-        keyCode < 128
+        self == .doubleShift || keyCode < 128
             && modifiers.subtracting(.supported).isEmpty
             && !modifiers.intersection(.required).isEmpty
+    }
+}
+
+/// Recognizes a double tap of Shift from Shift presses and releases and from everything else that interrupts them.
+public struct DoubleShiftDetector: Sendable {
+    /// The longest a single tap may hold Shift down.
+    public static let maximumHold: Double = 0.3
+    /// The longest pause between the first release and the second press.
+    public static let maximumGap: Double = 0.4
+
+    private var pressedAt: Double?
+    private var firstTapEndedAt: Double?
+
+    public init() {}
+
+    /// Feeds a change of the Shift key. `otherModifiers` is true while Control, Option or Command is also held.
+    /// Returns true when this release completes a double tap.
+    public mutating func shiftChanged(isDown: Bool, otherModifiers: Bool, at time: Double) -> Bool {
+        guard !otherModifiers else {
+            reset()
+            return false
+        }
+        if isDown {
+            if let end = firstTapEndedAt, time - end > Self.maximumGap { firstTapEndedAt = nil }
+            pressedAt = time
+            return false
+        }
+        guard let start = pressedAt, time - start <= Self.maximumHold else {
+            reset()
+            return false
+        }
+        pressedAt = nil
+        if firstTapEndedAt != nil {
+            reset()
+            return true
+        }
+        firstTapEndedAt = time
+        return false
+    }
+
+    /// Any key press, click or other modifier between the taps: Shift was used to type or to modify something.
+    public mutating func interrupt() {
+        reset()
+    }
+
+    private mutating func reset() {
+        pressedAt = nil
+        firstTapEndedAt = nil
     }
 }
 
