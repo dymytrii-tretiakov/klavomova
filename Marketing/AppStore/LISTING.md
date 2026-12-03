@@ -19,13 +19,11 @@ Limits: name and subtitle 30 characters, promotional text 170, keywords 100 byte
 
 | Field | Value |
 | --- | --- |
-| Base price | United States, $9.99 (174 other storefronts follow Apple's equivalents) |
-| Ukraine | $0.00, set manually, so Apple does not adjust it |
-| Availability | 10 storefronts: Ukraine, United States, Canada, United Kingdom, Norway, Iceland, Switzerland, Australia, New Zealand, Japan |
-| Excluded on purpose | Russia; the EU (declared as not distributing there under the DSA, so no public trader contacts); China mainland (needs a Security Assessment and an AIGC declaration); everything else outside the list above |
+| Price | Free ($0.00 in every storefront) |
+| Availability | Ukraine only |
 | Distribution | Public |
 
-Paid sales need the Paid Apps Agreement (legal entity updated; signing, tax and banking are still open). Returning to the EU means declaring trader status under the DSA first, with a verified phone number. The Ukraine price can be changed later in the Price Schedule.
+Decided on 2026-12-03: free and Ukraine-only for 1.0, so no Paid Apps Agreement, tax or banking setup, and no EU trader contacts under the DSA (declared as not distributing in the EU). Widening later needs: the Paid Apps Agreement with tax and banking for a paid price; a DSA trader declaration with a verified phone for the EU; a Security Assessment and an AIGC declaration for China mainland. Russia stays excluded.
 
 ## App Privacy
 
@@ -152,4 +150,3 @@ Automatic correction is off by default and can be turned on in Settings. Cleanin
 - App Sandbox: enabled for the Mac App Store and TestFlight (first sandboxed 1.0 build uploaded on 2026-12-03). Event taps, Accessibility replacement and Cleaning Mode still need a manual check in the sandboxed build; synthetic keystrokes do not exercise them.
 - App Accessibility labels: not filled; needs a manual check of VoiceOver, Voice Control and the other criteria first.
 - Review contact (name, email, phone) is entered in App Store Connect only, not stored here.
-- Paid Apps Agreement, tax and banking: account holder's task in App Store Connect → Business.
