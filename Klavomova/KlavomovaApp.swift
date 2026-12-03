@@ -1177,6 +1177,8 @@ private struct StatusPopoverContent: View {
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
+            // The panel sizes itself to its content; a scroller would only flash while it resizes.
+            .scrollIndicators(.never)
             .onChange(of: layout.menu.selected) { _, item in
                 if let item { proxy.scrollTo(item) }
             }

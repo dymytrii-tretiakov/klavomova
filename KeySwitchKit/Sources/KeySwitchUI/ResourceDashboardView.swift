@@ -14,6 +14,7 @@ public struct ResourceDashboardView: View {
 
     @State private var selected: ResourceIndicator = .cpu
     @FocusState private var focusedMetric: ResourceIndicator?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(
         enabled: Set<ResourceIndicator>, sample: SystemResourceSnapshot?, pressure: ResourceMemoryPressure?,
@@ -56,10 +57,19 @@ public struct ResourceDashboardView: View {
             }
             .onMoveCommand(perform: moveSelection)
 
-            details
-                .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
-                .padding(12)
-                .background(KlavomovaStyle.groupFill, in: .rect(cornerRadius: 14))
+            // Every page is laid out at once so the card keeps the height of the tallest one and the panel
+            // does not resize when the selection changes.
+            ZStack(alignment: .top) {
+                ForEach(ResourceIndicator.allCases) { indicator in
+                    details(for: indicator)
+                        .opacity(indicator == selected ? 1 : 0)
+                        .accessibilityHidden(indicator != selected)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(12)
+            .background(KlavomovaStyle.groupFill, in: .rect(cornerRadius: 14))
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selected)
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("Show in Menu Bar")
@@ -132,14 +142,14 @@ public struct ResourceDashboardView: View {
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
-    @ViewBuilder private var details: some View {
-        if !enabled.contains(selected) {
-            Text("\(selected.name) is off.")
+    @ViewBuilder private func details(for indicator: ResourceIndicator) -> some View {
+        if !enabled.contains(indicator) {
+            Text("\(indicator.name) is off.")
                 .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, minHeight: 108)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             VStack(spacing: 7) {
-                switch selected {
+                switch indicator {
                 case .cpu:
                     row("User", sample?.cpu.map { percent($0.user) })
                     row("System", sample?.cpu.map { percent($0.system) })
