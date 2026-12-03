@@ -84,8 +84,9 @@ public final class SeasonalDesktopOverlay {
             panel.animationBehavior = .none
             panel.isExcludedFromWindowsMenu = true
             panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
-            // Above every application window, below the menu bar the garland hangs from.
-            panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) - 1)
+            // On the desktop itself: above the wallpaper and its icons, behind every application window, so the
+            // decoration never covers what the user is working in.
+            panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.normalWindow)) - 1)
             let view = NSView(frame: CGRect(origin: .zero, size: frame.size))
             view.layer = scene.root
             view.wantsLayer = true
