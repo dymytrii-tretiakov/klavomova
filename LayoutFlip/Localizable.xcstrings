@@ -672,13 +672,13 @@
         }
       }
     },
-    "Include Control, Option, or Command in the shortcut.": {
+    "Include Control, Option, or Command, or press Shift twice.": {
       "extractionState": "manual",
       "localizations": {
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Додайте до комбінації Control, Option або Command."
+            "value": "Додайте до комбінації Control, Option або Command чи двічі натисніть Shift."
           }
         }
       }

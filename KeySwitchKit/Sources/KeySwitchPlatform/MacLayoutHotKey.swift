@@ -47,9 +47,7 @@ public enum MacLayoutHotKeyError: Error, Equatable {
 
 @MainActor
 public final class MacLayoutHotKey {
-    public static let defaultShortcut = LayoutHotKey(
-        keyCode: UInt16(kVK_ANSI_K), modifiers: [.control, .shift, .command]
-    )
+    public static let defaultShortcut = LayoutHotKey.doubleShift
 
     public private(set) var registeredShortcut: LayoutHotKey?
     private let onPress: () -> Void
@@ -59,14 +57,33 @@ public final class MacLayoutHotKey {
     private var registeredIdentifier: UInt32 = 0
     private var isPressed = false
     private static let signature: OSType = 0x4B4C564D // KLVM
+    private let onDoubleShift: (() -> Void)?
+    private var doubleShift = DoubleShiftDetector()
+    private var monitors: [Any] = []
 
-    public init(onPress: @escaping () -> Void) {
+    /// `onDoubleShift`, when given, hears every double tap of Shift, so Settings can record it as the shortcut while
+    /// another one is registered. Without it, a double tap only presses a registered `LayoutHotKey.doubleShift`.
+    public init(onPress: @escaping () -> Void, onDoubleShift: (() -> Void)? = nil) {
         self.onPress = onPress
+        self.onDoubleShift = onDoubleShift
+        if onDoubleShift != nil { installDoubleShiftMonitors() }
     }
 
     public func register(_ shortcut: LayoutHotKey) throws(MacLayoutHotKeyError) {
         guard shortcut.isValid else { throw .invalid }
         guard registeredShortcut != shortcut else { return }
+        if shortcut == .doubleShift {
+            if let reference {
+                let removal = UnregisterEventHotKey(reference)
+                guard removal == noErr else { throw .unavailable(removal) }
+            }
+            reference = nil
+            registeredIdentifier = 0
+            registeredShortcut = shortcut
+            isPressed = false
+            installDoubleShiftMonitors()
+            return
+        }
         try installHandlerIfNeeded()
 
         Self.nextIdentifier &+= 1
@@ -92,6 +109,9 @@ public final class MacLayoutHotKey {
     }
 
     public func stop() {
+        monitors.forEach(NSEvent.removeMonitor)
+        monitors = []
+        doubleShift = DoubleShiftDetector()
         if let reference { UnregisterEventHotKey(reference) }
         if let handler { RemoveEventHandler(handler) }
         reference = nil
@@ -116,12 +136,51 @@ public final class MacLayoutHotKey {
     }
 
     public static func title(for shortcut: LayoutHotKey) -> String {
+        if shortcut == .doubleShift { return "⇧⇧" }
         var title = ""
         if shortcut.modifiers.contains(.control) { title += "⌃" }
         if shortcut.modifiers.contains(.option) { title += "⌥" }
         if shortcut.modifiers.contains(.shift) { title += "⇧" }
         if shortcut.modifiers.contains(.command) { title += "⌘" }
         return title + MacKeyboardLayouts.keyLabel(shortcut.keyCode)
+    }
+
+    /// Watches Shift in every application. The global monitor sees other apps' events with the Accessibility
+    /// permission the app already holds; the local one covers LayoutFlip's own windows, such as Settings.
+    private func installDoubleShiftMonitors() {
+        guard monitors.isEmpty else { return }
+        let mask: NSEvent.EventTypeMask = [.flagsChanged, .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] event in
+            MainActor.assumeIsolated { self?.receiveForDoubleShift(event) }
+        }) {
+            monitors.append(global)
+        }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] event in
+            MainActor.assumeIsolated { self?.receiveForDoubleShift(event) }
+            return event
+        }) {
+            monitors.append(local)
+        }
+    }
+
+    private func receiveForDoubleShift(_ event: NSEvent) {
+        guard event.type == .flagsChanged, event.keyCode == UInt16(kVK_Shift) || event.keyCode == UInt16(kVK_RightShift)
+        else {
+            doubleShift.interrupt()
+            return
+        }
+        let flags = event.modifierFlags
+        let completed = doubleShift.shiftChanged(
+            isDown: flags.contains(.shift),
+            otherModifiers: !flags.intersection([.command, .control, .option, .function]).isEmpty,
+            at: event.timestamp
+        )
+        guard completed else { return }
+        if let onDoubleShift {
+            onDoubleShift()
+        } else if registeredShortcut == .doubleShift {
+            onPress()
+        }
     }
 
     private func installHandlerIfNeeded() throws(MacLayoutHotKeyError) {
