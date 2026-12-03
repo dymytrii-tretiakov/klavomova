@@ -58,18 +58,16 @@ public struct LayoutKeyboardMenuView: View {
     private let menu: LayoutKeyboardMenu
     private let candidate: LayoutCandidate?
     private let isPaused: Bool
-    private let topInset: CGFloat
     private let perform: (LayoutKeyboardAction) -> Void
     private let hover: (LayoutKeyboardAction) -> Void
 
     public init(
-        menu: LayoutKeyboardMenu, candidate: LayoutCandidate?, isPaused: Bool, topInset: CGFloat = 0,
+        menu: LayoutKeyboardMenu, candidate: LayoutCandidate?, isPaused: Bool,
         perform: @escaping (LayoutKeyboardAction) -> Void, hover: @escaping (LayoutKeyboardAction) -> Void = { _ in }
     ) {
         self.menu = menu
         self.candidate = candidate
         self.isPaused = isPaused
-        self.topInset = topInset
         self.perform = perform
         self.hover = hover
     }
@@ -89,7 +87,6 @@ public struct LayoutKeyboardMenuView: View {
             }
         }
         .padding(5)
-        .padding(.top, topInset)
         .frame(width: 252)
         .glassEffect(.regular, in: .rect(cornerRadius: KlavomovaStyle.menuRadius))
     }

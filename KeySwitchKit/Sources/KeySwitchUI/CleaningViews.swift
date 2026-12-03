@@ -188,7 +188,7 @@ public struct CleaningScreen: View {
 
     private static let coverTime = 1.25
     private static let dustTime = 2.4
-    private static let space = "cleaning"
+    private nonisolated static let space = "cleaning"
 
     /// - Parameters:
     ///   - origin: where the ink pours from.
@@ -447,6 +447,7 @@ public struct CleaningScreen: View {
                 let seconds = remainingSeconds
                 let fraction = remainingFraction
                 let urgent = seconds <= 5
+                let isStill = reduceMotion
                 ZStack {
                     ZStack {
                         Circle()
@@ -494,7 +495,7 @@ public struct CleaningScreen: View {
                             .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: seconds)
                             // The last seconds tick visibly.
                             .keyframeAnimator(initialValue: 1.0, trigger: urgent ? seconds : -1) { view, scale in
-                                view.scaleEffect(reduceMotion ? 1 : scale)
+                                view.scaleEffect(isStill ? 1 : scale)
                             } keyframes: { _ in
                                 KeyframeTrack {
                                     SpringKeyframe(1.12, duration: 0.14, spring: .snappy)

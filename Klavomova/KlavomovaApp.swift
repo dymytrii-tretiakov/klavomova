@@ -29,6 +29,9 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
     )
     private var sourceObserver: NSObjectProtocol?
     private var seasonObservers: [NSObjectProtocol] = []
+    /// The garland under the menu bar and the snow over the desktop. Its panels sit above ordinary windows, so
+    /// the window list it reads never contains them.
+    private lazy var seasonalOverlay = SeasonalDesktopOverlay(windowFrames: { MacWindowFrames.visible().map(\.frame) })
     private let settingsState = SettingsNavigation()
     private let suggestionPanel = SuggestionPanel()
     private let statusPopover = StatusPopoverPanel()
@@ -127,6 +130,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         seasonal.refreshSeason()
         if seasonal.isAvailable != wasAvailable { updateStatusButton() }
         refreshMenu()
+        seasonalOverlay.update(effects: seasonal.visibleEffects)
         announceSeason()
     }
 
@@ -199,6 +203,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.refreshSeason() } })
         notifications.onOpenSeasonalEffects = { [weak self] in self?.showStatusPopover(.menu) }
+        seasonalOverlay.update(effects: seasonal.visibleEffects)
         announceSeason()
         updateShortcutTitle()
         registerShortcut(preferences.hotKey, saving: false)
@@ -265,7 +270,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         cleaningSetup.duration = .standard
         cleaningSetup.message = nil
         let controller = NSHostingController(rootView: CleaningSetupContent(
-            state: cleaningSetup, seasonal: seasonal, start: { [weak self] in self?.beginCleaningFromSetup() },
+            state: cleaningSetup, start: { [weak self] in self?.beginCleaningFromSetup() },
             cancel: { [weak self] in self?.cleaningSetupWindow?.close() }
         ))
         let window = NSWindow(contentViewController: controller)
@@ -520,9 +525,11 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
             seasonal.setPreviewing(!seasonal.isPreviewing)
             refreshMenu()
             updateStatusButton()
+            seasonalOverlay.update(effects: seasonal.visibleEffects)
             if seasonal.isPreviewing { announceSeason(rehearsal: true) }
         case .seasonal(let effect):
             seasonal.setEnabled(!seasonal.selectedEffects.contains(effect), for: effect)
+            seasonalOverlay.update(effects: seasonal.visibleEffects)
         case .settings:
             openSettings()
         case .quit:
@@ -645,7 +652,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         window.delegate = self
         window.contentViewController = NSHostingController(
             rootView: SettingsContent(
-                state: settingsState, preferences: preferences, exceptions: exceptions, profiles: profiles, seasonal: seasonal
+                state: settingsState, preferences: preferences, exceptions: exceptions, profiles: profiles
             ) {
                 [weak self] in self?.performSetting($0)
             }
@@ -1027,7 +1034,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
 
     private func keyboardMenuView(for session: KeyboardSession) -> KeyboardMenuContent {
         KeyboardMenuContent(
-            seasonal: seasonal, menu: session.menu, candidate: session.suggestion?.candidate,
+            menu: session.menu, candidate: session.suggestion?.candidate,
             isPaused: preferences.isPaused,
             perform: { [weak self] in self?.performKeyboardAction($0) },
             hover: { [weak self] in self?.hoverKeyboardAction($0) }
@@ -1246,7 +1253,6 @@ private struct StatusPopoverContent: View {
                 ZStack(alignment: .top) {
                     page
                 }
-                .padding(.top, seasonal.visibleEffects.contains(.garland) ? SeasonalLayout.garlandHeight - 8 : 0)
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { height in
                     guard height > 0, height != layout.contentHeight else { return }
@@ -1262,7 +1268,6 @@ private struct StatusPopoverContent: View {
             }
         }
         .glassEffect(.regular, in: .rect(cornerRadius: KlavomovaStyle.panelRadius))
-        .seasonalDecoration(seasonal.visibleEffects)
         .clipShape(.rect(cornerRadius: KlavomovaStyle.panelRadius))
         .tint(KlavomovaStyle.accent)
     }
@@ -1307,7 +1312,6 @@ private final class CleaningSetupState {
 
 private struct CleaningSetupContent: View {
     @Bindable var state: CleaningSetupState
-    let seasonal: MacSeasonalPreferences
     let start: () -> Void
     let cancel: () -> Void
 
@@ -1321,7 +1325,6 @@ private struct CleaningSetupContent: View {
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
         }
-        .seasonalDecoration(seasonal.visibleEffects)
     }
 }
 
@@ -1342,7 +1345,6 @@ private struct SettingsContent: View {
     let preferences: MacLayoutKeyboardPreferences
     let exceptions: MacLayoutExceptions
     let profiles: MacLayoutApplicationProfiles
-    let seasonal: MacSeasonalPreferences
     let perform: (LayoutSettingsControl) -> Void
 
     var body: some View {
@@ -1367,13 +1369,11 @@ private struct SettingsContent: View {
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
         }
-        .seasonalDecoration(seasonal.visibleEffects)
     }
 }
 
-/// Keyboard actions with the decoration layer, inset so the glass has room for its shadow.
+/// Keyboard actions, inset so the glass has room for its shadow.
 private struct KeyboardMenuContent: View {
-    let seasonal: MacSeasonalPreferences
     let menu: LayoutKeyboardMenu
     let candidate: LayoutCandidate?
     let isPaused: Bool
@@ -1382,12 +1382,8 @@ private struct KeyboardMenuContent: View {
 
     var body: some View {
         LayoutKeyboardMenuView(
-            menu: menu, candidate: candidate, isPaused: isPaused,
-            topInset: seasonal.visibleEffects.contains(.garland) ? SeasonalLayout.garlandHeight - 6 : 0,
-            perform: perform, hover: hover
+            menu: menu, candidate: candidate, isPaused: isPaused, perform: perform, hover: hover
         )
-        .seasonalDecoration(seasonal.visibleEffects)
-        .clipShape(.rect(cornerRadius: KlavomovaStyle.menuRadius))
         .padding(KlavomovaStyle.glassMargin)
     }
 }
