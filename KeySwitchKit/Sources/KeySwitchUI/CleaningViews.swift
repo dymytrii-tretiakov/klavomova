@@ -451,11 +451,13 @@ public struct CleaningScreen: View {
                 let fraction = remainingFraction
                 let urgent = seconds <= 5
                 let isStill = reduceMotion
+                // The ticks, the track, the arc and its head share one circle, so the head's radius comes from the
+                // same number as their size.
+                let diameter: CGFloat = 340
                 ZStack {
                     ZStack {
                         Circle()
                             .stroke(.white.opacity(0.14), style: StrokeStyle(lineWidth: 6, dash: [1.5, 16.302]))
-                            .frame(width: 340, height: 340)
                         Circle().stroke(.white.opacity(0.07), lineWidth: 5)
                         Circle()
                             .trim(from: 0, to: fraction)
@@ -476,11 +478,11 @@ public struct CleaningScreen: View {
                             .frame(width: 9, height: 9)
                             .shadow(color: urgent ? CleaningPalette.warm : CleaningPalette.glow, radius: 6)
                             .shadow(color: urgent ? CleaningPalette.hot : CleaningPalette.violet, radius: 14)
-                            .offset(y: -155)
+                            .offset(y: -diameter / 2)
                             .rotationEffect(.degrees(360 * fraction))
                             .opacity(fraction > 0.002 ? 1 : 0)
                     }
-                    .frame(width: 310, height: 310)
+                    .frame(width: diameter, height: diameter)
                     .animation(.linear(duration: 0.25), value: fraction)
                     .scaleEffect(showsRing ? 1 : 0.5)
                     .rotationEffect(.degrees(showsRing || reduceMotion ? 0 : -140))
