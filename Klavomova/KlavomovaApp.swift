@@ -80,6 +80,9 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
     // Created at launch: a click on a notification can only reach a delegate that already exists.
     private let notifications = MacUserNotifications()
     private var isAnnouncingSeason = false
+    private var seasonIntroPanel: NSPanel?
+    /// The season the open introduction answers for; `nil` while it is only a rehearsal.
+    private var seasonIntroSeason: Int?
     private lazy var cleaningInput = MacCleaningInputFilter(
         onProgress: { [weak self] in self?.cleaningScreen?.progress = $0 },
         onEnd: { [weak self] in self?.finishCleaning($0) }
@@ -132,6 +135,47 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         refreshMenu()
         seasonalOverlay.update(effects: seasonal.visibleEffects)
         announceSeason()
+        if seasonal.isAvailable {
+            presentSeasonIntro()
+        } else {
+            closeSeasonIntro(acknowledged: false)
+        }
+    }
+
+    /// Shows the card that introduces the seasonal effects under the menu bar icon. The switches exist for four
+    /// weeks a year inside a menu, so without it the feature would pass unnoticed. The card takes no focus, does
+    /// not close on outside clicks and comes back on the next launch until the user answers it.
+    private func presentSeasonIntro(rehearsal: Bool = false) {
+        let season = seasonal.seasonToIntroduce
+        guard seasonIntroPanel == nil, rehearsal || season != nil,
+              let screen = statusItem?.button?.window?.screen ?? NSScreen.main else { return }
+        let host = NSHostingView(rootView: SeasonIntroContent(
+            seasonal: seasonal,
+            toggle: { [weak self] in self?.performMenuItem(.seasonal($0)) },
+            close: { [weak self] in self?.closeSeasonIntro(acknowledged: true) }
+        ))
+        let panel = StatusPopoverPanel()
+        // Below the menu bar panel, so opening the menu is never blocked by the card.
+        panel.level = .floating
+        panel.collectionBehavior = [.canJoinAllSpaces, .ignoresCycle]
+        panel.becomesKeyOnlyIfNeeded = true
+        panel.contentView = host
+        let size = host.fittingSize
+        let visible = screen.visibleFrame.insetBy(dx: 8, dy: 6)
+        let middle = statusButtonFrame?.midX ?? visible.maxX
+        let x = max(visible.minX, min(visible.maxX - size.width, round(middle - size.width / 2)))
+        panel.setFrame(NSRect(x: x, y: visible.maxY - size.height, width: size.width, height: size.height), display: true)
+        panel.orderFrontRegardless()
+        seasonIntroPanel = panel
+        seasonIntroSeason = rehearsal ? nil : season
+    }
+
+    private func closeSeasonIntro(acknowledged: Bool) {
+        guard let panel = seasonIntroPanel else { return }
+        panel.orderOut(nil)
+        seasonIntroPanel = nil
+        if acknowledged, let season = seasonIntroSeason { seasonal.markIntroduced(season: season) }
+        seasonIntroSeason = nil
     }
 
     /// Once per season, tells the user that the garland and the snow can be turned on.
@@ -202,9 +246,22 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         seasonObservers.append(NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.refreshSeason() } })
-        notifications.onOpenSeasonalEffects = { [weak self] in self?.showStatusPopover(.menu) }
+        notifications.onOpenSeasonalEffects = { [weak self] in
+            guard let self else { return }
+            // The notification leads to the card while it is still unanswered, and to the switches after that.
+            if seasonIntroPanel == nil, seasonal.seasonToIntroduce == nil {
+                showStatusPopover(.menu)
+            } else {
+                presentSeasonIntro()
+            }
+        }
         seasonalOverlay.update(effects: seasonal.visibleEffects)
         announceSeason()
+        Task { @MainActor [weak self] in
+            // The status item has no place on screen yet during launch, and the card hangs from it.
+            try? await Task.sleep(for: .seconds(1.5))
+            self?.presentSeasonIntro()
+        }
         updateShortcutTitle()
         registerShortcut(preferences.hotKey, saving: false)
         try? undoHotKey.register(LayoutHotKey(keyCode: UInt16(kVK_ANSI_Z), modifiers: [.control, .shift, .command]))
@@ -526,7 +583,12 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
             refreshMenu()
             updateStatusButton()
             seasonalOverlay.update(effects: seasonal.visibleEffects)
-            if seasonal.isPreviewing { announceSeason(rehearsal: true) }
+            if seasonal.isPreviewing {
+                announceSeason(rehearsal: true)
+                presentSeasonIntro(rehearsal: true)
+            } else if !seasonal.isAvailable {
+                closeSeasonIntro(acknowledged: false)
+            }
         case .seasonal(let effect):
             seasonal.setEnabled(!seasonal.selectedEffects.contains(effect), for: effect)
             seasonalOverlay.update(effects: seasonal.visibleEffects)
@@ -1369,6 +1431,19 @@ private struct SettingsContent: View {
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
         }
+    }
+}
+
+/// The seasonal introduction on its own sheet of glass.
+private struct SeasonIntroContent: View {
+    let seasonal: MacSeasonalPreferences
+    let toggle: (SeasonalEffect) -> Void
+    let close: () -> Void
+
+    var body: some View {
+        SeasonalIntroView(effects: seasonal.selectedEffects, toggle: toggle, close: close)
+            .glassEffect(.regular, in: .rect(cornerRadius: KlavomovaStyle.panelRadius))
+            .clipShape(.rect(cornerRadius: KlavomovaStyle.panelRadius))
     }
 }
 

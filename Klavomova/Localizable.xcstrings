@@ -465,6 +465,28 @@
         }
       }
     },
+    "Decorate your desktop until 15 January. You can change this any time in the Klavomova menu.": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прикрасьте робочий стіл до 15 січня. Змінити це можна будь-коли в меню Klavomova."
+          }
+        }
+      }
+    },
+    "Done": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово"
+          }
+        }
+      }
+    },
     "Duration": {
       "extractionState": "manual",
       "localizations": {
@@ -538,6 +560,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Гірлянда і сніг уже доступні"
+          }
+        }
+      }
+    },
+    "Garland and snow are here": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Гірлянда і сніг уже тут"
           }
         }
       }
@@ -890,6 +923,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Нормальний"
+          }
+        }
+      }
+    },
+    "Not Now": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не зараз"
           }
         }
       }

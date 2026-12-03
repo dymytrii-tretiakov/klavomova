@@ -13,6 +13,8 @@ public final class MacSeasonalPreferences {
     private let now: () -> Date
     private static let previewKey = "seasonalDecoration.preview"
     private static let announcedKey = "seasonalDecoration.announcedSeason"
+    private static let introducedKey = "seasonalDecoration.introducedSeason"
+    private static let enabledSeasonKey = "seasonalDecoration.enabledSeason"
 
     public init(defaults: UserDefaults = .standard, allowsPreview: Bool = false, now: @escaping () -> Date = { .now }) {
         self.defaults = defaults
@@ -21,6 +23,7 @@ public final class MacSeasonalPreferences {
         isInSeason = SeasonalDecoration.isInSeason(on: now())
         isPreviewing = allowsPreview && defaults.bool(forKey: Self.previewKey)
         enabledEffects = Set(SeasonalEffect.allCases.filter { defaults.bool(forKey: Self.key(for: $0)) })
+        expireChoicesOfAnEarlierSeason()
     }
 
     /// The effect switches are offered in season, or while previewing.
@@ -54,9 +57,33 @@ public final class MacSeasonalPreferences {
         defaults.set(season, forKey: Self.announcedKey)
     }
 
+    /// The current season while the user has not answered its introduction yet. Unlike the notification, which
+    /// is posted once and may be missed, the introduction stays pending until the user closes it.
+    public var seasonToIntroduce: Int? {
+        guard let season = SeasonalDecoration.season(on: now()), enabledEffects.isEmpty,
+              defaults.integer(forKey: Self.introducedKey) != season else { return nil }
+        return season
+    }
+
+    public func markIntroduced(season: Int) {
+        defaults.set(season, forKey: Self.introducedKey)
+    }
+
     public func refreshSeason() {
         let current = SeasonalDecoration.isInSeason(on: now())
         if isInSeason != current { isInSeason = current }
+        expireChoicesOfAnEarlierSeason()
+    }
+
+    /// A season's choices end with it: the effects are hidden once it is over, and the next season starts with
+    /// both switches off. Choices are only dropped when a different season has begun, so a clock or time zone
+    /// change that briefly leaves the season does not lose them.
+    private func expireChoicesOfAnEarlierSeason() {
+        guard let season = SeasonalDecoration.season(on: now()),
+              let chosen = defaults.object(forKey: Self.enabledSeasonKey) as? Int, chosen != season else { return }
+        for effect in enabledEffects { defaults.set(false, forKey: Self.key(for: effect)) }
+        if !enabledEffects.isEmpty { enabledEffects = [] }
+        defaults.removeObject(forKey: Self.enabledSeasonKey)
     }
 
     public func setPreviewing(_ previewing: Bool) {
@@ -70,6 +97,8 @@ public final class MacSeasonalPreferences {
         guard isAvailable else { return }
         if enabled {
             enabledEffects.insert(effect)
+            // Remember which season the choice belongs to; a preview outside any season leaves no mark.
+            if let season = SeasonalDecoration.season(on: now()) { defaults.set(season, forKey: Self.enabledSeasonKey) }
         } else {
             enabledEffects.remove(effect)
         }

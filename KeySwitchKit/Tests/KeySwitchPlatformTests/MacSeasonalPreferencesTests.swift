@@ -93,4 +93,31 @@ import Testing
         settings.setEnabled(true, for: .snow)
         #expect(settings.seasonToAnnounce == nil)
     }
+
+    @Test func aSeasonsChoicesEndWithItAndTheNextSeasonStartsOff() throws {
+        let suite = "MacSeasonalPreferencesTests." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var date = try Date("2026-12-24T12:00:00Z", strategy: .iso8601)
+        let settings = MacSeasonalPreferences(defaults: defaults, now: { date })
+        settings.setEnabled(true, for: .garland)
+        settings.setEnabled(true, for: .snow)
+        #expect(settings.seasonToIntroduce == nil)
+
+        date = try Date("2027-01-16T12:00:00Z", strategy: .iso8601)
+        settings.refreshSeason()
+        #expect(settings.visibleEffects.isEmpty)
+        settings.setEnabled(true, for: .garland)
+        #expect(settings.visibleEffects.isEmpty)
+
+        date = try Date("2027-12-18T12:00:00Z", strategy: .iso8601)
+        settings.refreshSeason()
+        #expect(settings.visibleEffects.isEmpty)
+        #expect(settings.selectedEffects.isEmpty)
+        #expect(MacSeasonalPreferences(defaults: defaults, now: { date }).selectedEffects.isEmpty)
+        #expect(settings.seasonToIntroduce == 2027)
+        settings.markIntroduced(season: 2027)
+        #expect(settings.seasonToIntroduce == nil)
+        #expect(settings.seasonToAnnounce == 2027)
+    }
 }
