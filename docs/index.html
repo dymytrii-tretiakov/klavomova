@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Privacy &amp; License | Klavomova</title>
+  <title>Privacy &amp; License | LayoutFlip</title>
+  <link rel="alternate" hreflang="en" href="https://dymytrii-tretiakov.github.io/layoutflip/">
+  <link rel="alternate" hreflang="uk" href="https://dymytrii-tretiakov.github.io/layoutflip/uk/">
   <style>
     :root { color-scheme: light dark; }
     body {
@@ -13,36 +15,57 @@
       font: 1rem/1.65 system-ui, sans-serif;
     }
     main { max-width: 42rem; margin: 3rem auto; padding: 0 1.25rem 3rem; }
+    nav { display: flex; justify-content: space-between; gap: 1rem; }
     h1, h2 { line-height: 1.2; }
     h2 { margin-top: 2rem; }
+    li + li { margin-top: .35rem; }
     a { text-underline-offset: .15em; }
     a:focus-visible { outline: .125em solid currentColor; outline-offset: .2em; }
   </style>
 </head>
 <body>
   <main>
-    <p><a href="https://github.com/dymytrii-tretiakov/klavomova">Klavomova on GitHub</a></p>
+    <nav>
+      <a href="https://github.com/dymytrii-tretiakov/layoutflip">LayoutFlip on GitHub</a>
+      <a href="uk/" hreflang="uk" lang="uk">Українською</a>
+    </nav>
     <h1>Privacy &amp; License</h1>
-    <p>Effective <time datetime="2026-12-03">December 3, 2026</time>.</p>
+    <p>Effective <time datetime="2026-12-03">December 3, 2026</time>. Applies to LayoutFlip 1.0 for macOS.</p>
 
-    <h2>App privacy</h2>
-    <p>The initial version checks locally whether macOS has granted Input Monitoring and Accessibility. It requests either permission when you select its access button. The initial version does not read or store keystrokes, monitor other apps, or send data over the network.</p>
+    <h2>In short</h2>
+    <p>LayoutFlip works entirely on your Mac. It has no accounts, analytics, advertising or crash reporting, and it makes no network connections. Nothing you type is sent anywhere, logged or kept as a history.</p>
 
+    <h2>Permissions</h2>
     <ul>
-      <li><strong>Input Monitoring</strong> is intended for detecting when a typed word may need a layout correction.</li>
-      <li><strong>Accessibility</strong> is intended for verifying and replacing text in the active editor after a correction decision.</li>
+      <li><strong>Input Monitoring</strong> lets LayoutFlip notice when the word you are typing looks like it was typed in the wrong keyboard layout. It listens to key presses without changing them, maps the keys to letters for the current layout and keeps only the letters of the current word in memory, at most 64 keys. When you press Space, the word is checked against the macOS spell checker on your Mac and then discarded; punctuation, a mouse click or scroll, a focus or app change, or a layout change discard it too. Clicks and scrolling are used only for that.</li>
+      <li><strong>Accessibility</strong> lets LayoutFlip check and fix the word in the text field you are editing. It reads the field’s type, the cursor position, the text before the cursor (up to 8,192 characters) to make sure the word is safe to replace, and the word’s position on screen for the suggestion panel. Of that text, it keeps only a one-way fingerprint (a SHA-256 hash) until the correction is applied or dropped, so it can tell whether the text has changed. When a correction is applied, automatically if you turned that on or when you choose it, LayoutFlip selects the word and replaces it. When you select text and ask LayoutFlip to convert it, it reads that selection (up to 8,192 characters) and replaces it. The last correction, the original text and its replacement, stays in memory so you can undo it. Accessibility is also needed to hold back input during Cleaning Mode and to read the Dock’s position and size for the seasonal snow.</li>
+      <li><strong>Notifications</strong> are optional. LayoutFlip uses them to say that Cleaning Mode has ended and that seasonal decorations are available. They contain no personal data.</li>
+    </ul>
+    <p>LayoutFlip does not read or correct your typing while macOS Secure Input is on, and it ignores password fields. You can revoke any permission in System Settings → Privacy &amp; Security.</p>
+
+    <h2>Features that touch your data</h2>
+    <ul>
+      <li><strong>App profiles.</strong> LayoutFlip checks which app is in front to apply the mode you chose for it. Only the apps you add to profiles are saved: their bundle identifier, name and mode. It keeps no history of the apps you use.</li>
+      <li><strong>Layout exceptions and imported terms.</strong> When you tell LayoutFlip to keep a word as typed, or import a list of terms, those words and their language are saved as local exceptions. An import reads only the UTF-8 text file you pick, up to 1 MiB, and does not keep the file or its location.</li>
+      <li><strong>Cleaning Mode.</strong> While it runs, LayoutFlip blocks keyboard, trackpad and mouse input so you can wipe them. It looks only for the keys that spell <code>unlock</code> and for Return and Delete. Nothing typed during cleaning is stored.</li>
+      <li><strong>Mac resources.</strong> CPU, memory and startup disk figures are read from macOS every two seconds to draw the indicators. The last five minutes are kept in memory for the charts and are never saved.</li>
+      <li><strong>Seasonal decorations.</strong> To draw the garland and snow, LayoutFlip reads the position and size of on-screen windows and the Dock. It does not read window titles, the apps that own them or their contents.</li>
     </ul>
 
-    <p>You can revoke either permission in System Settings under Privacy &amp; Security. This policy will be updated when a version changes how the app handles data.</p>
+    <h2>What is stored, and where</h2>
+    <p>Settings, layout exceptions and app profiles are stored in your macOS user preferences for <code>app.layoutflip.mac</code>, on your Mac only. Nothing else is written to disk. You can remove exceptions and profiles in Settings. To erase everything, quit LayoutFlip and run <code>defaults delete app.layoutflip.mac</code> in Terminal.</p>
+
+    <h2>Changes</h2>
+    <p>When a version changes how LayoutFlip handles data, this page is updated before that version is released, and the effective date above changes.</p>
 
     <h2>Website</h2>
     <p>This page uses no analytics scripts or cookies of its own. GitHub hosts it under the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub General Privacy Statement</a>.</p>
 
     <h2>License</h2>
-    <p>Klavomova’s source code is available under the <a href="https://github.com/dymytrii-tretiakov/klavomova/blob/main/LICENSE">MIT License</a>.</p>
+    <p>LayoutFlip’s source code is available under the <a href="https://github.com/dymytrii-tretiakov/layoutflip/blob/main/LICENSE">MIT License</a>.</p>
 
     <h2>Questions</h2>
-    <p>For general questions about this policy, use <a href="https://github.com/dymytrii-tretiakov/klavomova/issues">GitHub Issues</a>. Keep personal information out of public issues.</p>
+    <p>For questions about this policy, use <a href="https://github.com/dymytrii-tretiakov/layoutflip/issues">GitHub Issues</a>. Keep personal information out of public issues.</p>
   </main>
 </body>
 </html>
