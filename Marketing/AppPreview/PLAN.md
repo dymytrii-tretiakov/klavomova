@@ -2,6 +2,27 @@
 
 Plan for a scripted screen recording of Klavomova and an edit that fits the App Store app preview rules. Nothing here is built yet: this file is the shot list, the Suno prompt and the sound list the capture and edit scripts will follow.
 
+## Status — parked 2026-12-03
+
+Paused until the release build is feature-complete; the final takes must show the release behaviour.
+
+Done:
+
+- Scene plan, captions in EN and UK, App Store rules, Suno prompts.
+- Music chosen and measured (see "Chosen track"); 30 s window fixed at 40.125–70.125 s.
+- Sound effects downloaded, first picks in [sfx.json](sfx.json), soft balance in `edit/sound_mockup.py`.
+- Scene driver and take recorder in `drive/`; launch arguments for the `en` and `uk` demo state verified.
+
+Next, in order:
+
+1. Dry run `drive/take.sh prepare en`, then `drive/take.sh scene 1 en`, from a terminal with Accessibility and Screen Recording. Untested so far: finding panel rows through Accessibility, video-to-log sync, scene 6 with a hand-typed `unlock`.
+2. Re-check the scenes against the release UI (menu rows, Settings, Cleaning Mode) and update the driver titles if they changed.
+3. Record all scenes in `en` and `uk`.
+4. Write the edit: crop and zoom per scene, captions from JSON, effects placed from the event logs, encode to the App Store spec.
+5. Decide the Mac App Store question (App Sandbox) before uploading.
+
+Local only (git-ignored, not on other machines): `assets/sfx/` (re-download from [sfx-sources.json](sfx-sources.json)), `assets/music/clean-bar-ending.mp3` (the original is in the user's Suno library and Downloads), renders and takes.
+
 ## Deliverables
 
 | Cut | Length | Use | Format |
