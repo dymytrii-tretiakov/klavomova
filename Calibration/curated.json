@@ -1,0 +1,23 @@
+[
+  {"id":"english-to-ukrainian", "language":"english", "prefix":"", "typed":"ghbdsn", "expected":"привіт", "action":"replace"},
+  {"id":"ukrainian-to-english", "language":"ukrainian", "prefix":"", "typed":"руддщ", "expected":"hello", "action":"replace"},
+  {"id":"short-suggestion", "language":"ukrainian", "prefix":"", "typed":"щл", "expected":"ok", "action":"suggest"},
+  {"id":"preserve-case", "language":"english", "prefix":"", "typed":"GHBDSN", "expected":"ПРИВІТ", "action":"replace"},
+  {"id":"english-keep", "language":"english", "prefix":"", "typed":"hello", "action":"keep"},
+  {"id":"ukrainian-keep", "language":"ukrainian", "prefix":"", "typed":"привіт", "action":"keep"},
+  {"id":"ambiguous-without-context", "language":"english", "prefix":"", "typed":"her", "action":"keep"},
+  {"id":"ambiguous-with-ukrainian-context", "language":"english", "prefixLanguage":"ukrainian", "prefix":"привіт слово", "typed":"her", "expected":"рук", "action":"suggest"},
+  {"id":"ambiguous-with-english-context", "language":"english", "prefix":"hello world", "typed":"her", "action":"keep"},
+  {"id":"slash-prefix", "language":"english", "prefix":"", "typed":"/", "action":"keep"},
+  {"id":"partial-command", "language":"english", "prefix":"", "typed":"/ghb", "action":"keep"},
+  {"id":"custom-command", "language":"english", "prefix":"", "typed":"/custom-ghbdsn", "action":"keep"},
+  {"id":"plain-command-argument", "language":"english", "prefix":"/custom", "typed":"ghbdsn", "expected":"привіт", "action":"replace"},
+  {"id":"mention", "language":"english", "prefix":"", "typed":"@ghbdsn", "action":"keep"},
+  {"id":"relative-path", "language":"english", "prefix":"", "typed":"./ghbdsn", "action":"keep"},
+  {"id":"quoted-path", "language":"english", "prefix":"\"/tmp/my", "typed":"ghbdsn", "action":"keep"},
+  {"id":"cli-flag", "language":"english", "prefix":"", "typed":"--ghbdsn", "action":"keep"},
+  {"id":"inline-code", "language":"english", "prefix":"`echo", "typed":"ghbdsn", "action":"keep"},
+  {"id":"fenced-code", "language":"english", "prefix":"```swift\nlet", "typed":"ghbdsn", "action":"keep"},
+  {"id":"after-fenced-code", "language":"english", "prefix":"```swift\ncode\n```\n", "typed":"ghbdsn", "expected":"привіт", "action":"replace"},
+  {"id":"after-chip", "language":"english", "prefix":"\uFFFC", "typed":"ghbdsn", "expected":"привіт", "action":"replace"}
+]

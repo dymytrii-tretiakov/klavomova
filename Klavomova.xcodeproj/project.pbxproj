@@ -7,12 +7,16 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		000000000000000100000061 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000060 /* Localizable.xcstrings */; };
+		000000000000000100000051 /* MenuBarIcon.svg in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000050 /* MenuBarIcon.svg */; };
 		000000000000000100000011 /* KlavomovaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000010 /* KlavomovaApp.swift */; };
 		000000000000000100000031 /* KeySwitchPlatform in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000100000030 /* KeySwitchPlatform */; };
 		000000000000000100000033 /* KeySwitchUI in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000100000032 /* KeySwitchUI */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		000000000000000100000060 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		000000000000000100000050 /* MenuBarIcon.svg */ = {isa = PBXFileReference; lastKnownFileType = image.svg; path = Design/MenuBarIcon.svg; sourceTree = "<group>"; };
 		000000000000000000000120 /* Klavomova.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Klavomova.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		000000000000000100000010 /* KlavomovaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KlavomovaApp.swift; sourceTree = "<group>"; };
 		000000000000000100000012 /* Configuration/Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Configuration/Base.xcconfig; sourceTree = "<group>"; };
@@ -36,6 +40,7 @@
 			children = (
 				000000000000000100000003 /* Klavomova */,
 				000000000000000100000012 /* Configuration/Base.xcconfig */,
+				000000000000000100000050 /* MenuBarIcon.svg */,
 				000000000000000100000004 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -44,6 +49,7 @@
 			isa = PBXGroup;
 			children = (
 				000000000000000100000010 /* KlavomovaApp.swift */,
+				000000000000000100000060 /* Localizable.xcstrings */,
 			);
 			path = "Klavomova";
 			sourceTree = "<group>";
@@ -65,6 +71,7 @@
 			buildPhases = (
 				000000000000000100000020 /* Sources */,
 				000000000000000100000021 /* Frameworks */,
+				000000000000000100000052 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -93,6 +100,7 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				uk,
 				Base,
 			);
 			mainGroup = 000000000000000100000002;
@@ -107,6 +115,18 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		000000000000000100000052 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				000000000000000100000051 /* MenuBarIcon.svg in Resources */,
+				000000000000000100000061 /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		000000000000000100000020 /* Sources */ = {

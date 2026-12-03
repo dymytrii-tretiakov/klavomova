@@ -8,6 +8,22 @@
 - Keep deployment and signing defaults in `Configuration/Base.xcconfig`. Keep the bundle identifier stable because app identity affects system permissions.
 - Respond in Ukrainian. Keep code, technical identifiers, code comments and commit messages in English.
 
+## Task status
+
+- Track work in [TASKS.md](TASKS.md). Keep task IDs stable and update the status alongside the work.
+- Move a task from `TODO` to `RFT` after implementation and agent verification. Move it from `RFT` to `DONE` only after the user confirms that the specific task passed their testing.
+
+## Design references
+
+- Review the matching prototype before implementing or reviewing UI work. Use [TASKS.md](TASKS.md) for the task scope and acceptance criteria.
+- [Menu bar and Settings prototype](https://design.penpot.app/?screen=viewer&file-id=eefcddd4-c46e-813b-8009-0a54d37b9e79&page-id=eefcddd4-c46e-813b-8009-0a54d37b9e7a&section=interactions&index=3) (KV-19) covers EN ↔ УК switching, Settings, and missing input permissions.
+- [Cleaning Mode and Mac resources prototype](https://design.penpot.app/?screen=viewer&file-id=eefcddd4-c46e-813b-8009-0a54d37b9e79&page-id=9e0e2fe3-93ee-8080-8009-0a580cfcf22b&section=interactions&index=0) (KV-20) covers KV-11 through KV-14. The Penpot boards show the cleaning flow, countdown states, and CPU/RAM/SSD popover. The [local interactive preview](/Users/dima/.codex/visualizations/2026/12/03/01a23c39-0a04-76b0-9934-a604980388cb/klavomova-cleaning-and-mac.html) shows the per-letter spring animation for `unlock`, resource toggles, and seasonal effects. It lives on this Mac in the original Codex chat's visualization directory, simulates input suppression, and uses sample metrics.
+- [Caret popup prototype](https://design.penpot.app/?screen=viewer&file-id=eefcddd4-c46e-813b-8009-0a54d37b9e79&page-id=36a4f1ab-7e57-80d6-8009-0a5ad0590dc9&section=interactions&index=0) (KV-22) covers KV-06 and KV-07. It shows the passive suggestion, keyboard action panel, fallback below the caret or in the menu bar, and dismissal when the input context changes.
+- [Independent resource indicators](https://design.penpot.app/?screen=viewer&file-id=eefcddd4-c46e-813b-8009-0a54d37b9e79&page-id=9e0e2fe3-93ee-8080-8009-0a580cfcf22b&section=interactions&index=16) shows all CPU, RAM, and SSD toggle combinations for KV-14.
+- [Seasonal effects prototype](https://design.penpot.app/?screen=viewer&file-id=eefcddd4-c46e-813b-8009-0a54d37b9e79&page-id=36a4f1ab-7e57-80d6-8009-0a5b8e47f11c&section=interactions&index=7) (KV-23) and the local interactive preview above cover KV-24 and KV-25. Choose January 1 as the demo date to display the seasonal switches. Treat seasonal decoration as a visual layer that preserves layout, content legibility, input, and focus. Use damped motion for pointer response and honor Reduce Motion.
+- [Editable Penpot file](https://design.penpot.app/?screen=workspace&team-id=eefcddd4-c46e-813b-8009-0a52bf355def&project-id=eefcddd4-c46e-813b-8009-0a52bf383aba&file-id=eefcddd4-c46e-813b-8009-0a54d37b9e79&page-id=eefcddd4-c46e-813b-8009-0a54d37b9e7a) contains the prototype pages and requires Penpot access.
+- The app icon is in [Design/Klavomova.icon](Design/Klavomova.icon). Its four source SVG layers are in [Design/IconLayers](Design/IconLayers). Use [Design/MenuBarIcon.svg](Design/MenuBarIcon.svg) as the monochrome template for the menu bar item.
+
 ## Dependency rules
 
 - The app target is the composition root. Inject real dependencies there and use fakes or fixed values for tests and previews.
