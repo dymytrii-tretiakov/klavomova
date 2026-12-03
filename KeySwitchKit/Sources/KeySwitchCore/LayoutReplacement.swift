@@ -130,7 +130,6 @@ public struct LayoutReplacement {
         guard selection == originalWord, isContextIntact(), editor.isFocused(), wordIsIntact(),
               editor.replaceSelection(with: candidate.alternate) else { return .skipped }
 
-        let replacementWord = NSRange(location: wordStart, length: replacementLength)
         let wordEnd = NSRange(location: newCaretLocation - 1, length: 0)
         let newCaret = NSRange(location: newCaretLocation, length: 0)
         let replacementRange = NSRange(location: wordStart, length: replacementLength + 1)
