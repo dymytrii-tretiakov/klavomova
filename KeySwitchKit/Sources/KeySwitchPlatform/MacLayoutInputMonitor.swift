@@ -400,6 +400,8 @@ private final class KeyboardEventTap: NSObject {
             if let port { CGEvent.tapEnable(tap: port, enable: true) }
             return
         }
+        // A replacement typed by LayoutFlip itself is neither new input nor a word to check.
+        if MacSyntheticTyping.isOwn(event) { return }
         if type == .leftMouseDown, suggestionOwnsClick(event.location) { return }
         let flags = event.flags
         let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
@@ -578,6 +580,10 @@ private final class KeyboardEventTap: NSObject {
                     caretBounds: editor.bounds(for: target.caret)
                         ?? editor.bounds(for: NSRange(location: target.caret.location - 1, length: 1))
                 )
+                ReplacementTrace.step(
+                    "suggestion word=\(model.wordBounds.map { "\($0)" } ?? "nil") caret=\(model.caretBounds.map { "\($0)" } ?? "nil")",
+                    observation
+                )
                 let shown = await delivery.show(model, sequence: observation.sequence, revision: revision)
                 guard shown else { continue }
                 pending = PendingLayoutSuggestion(
@@ -710,7 +716,8 @@ private final class KeyboardEventTap: NSObject {
         }
         let result = replacement.attempt(
             in: editor, matching: context.target, isCurrent: isCurrent,
-            isContextIntact: { context.matchesText(in: editor) }, waitForEditor: waitForEditor
+            isContextIntact: { context.matchesText(in: editor) }, waitForEditor: waitForEditor,
+            trace: { ReplacementTrace.skip($0, observation, detail: "waits=\(editorWaits)") }
         )
         ReplacementTrace.step(
             "attempt \(result) current=\(sameInput()) inTime=\(ContinuousClock.now < deadline) waits=\(editorWaits)",

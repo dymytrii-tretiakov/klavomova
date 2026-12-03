@@ -155,12 +155,14 @@ public struct LayoutReplacement {
     ///     which hosts that update accessibility values asynchronously (Chromium, Electron) report for a while. It
     ///     should pause briefly and return whether another read is worthwhile; return `false` once new input arrived
     ///     or the time budget is spent, so the word is never held selected for long.
+    ///   - trace: Receives the name of the step an attempt gave up on, for diagnostics. Never given the text.
     public func attempt(
         in editor: some LayoutTextEditing,
         matching target: LayoutReplacementTarget? = nil,
         isCurrent: () -> Bool,
         isContextIntact: () -> Bool = { true },
-        waitForEditor: () -> Bool = { false }
+        waitForEditor: () -> Bool = { false },
+        trace: (String) -> Void = { _ in }
     ) -> LayoutReplacementResult {
         guard isCurrent() else { return .skipped }
         let verified: LayoutReplacementTarget
@@ -198,7 +200,7 @@ public struct LayoutReplacement {
             if !finished { restoreOriginalCaret(in: editor, caret: caret, isWordIntact: wordIsIntact) }
         }
 
-        guard editor.select(originalWord) else { return .skipped }
+        guard editor.select(originalWord) else { trace("select refused"); return .skipped }
         var selection = editor.selection()
         // A stale read still reports the old caret (or nothing); anything else means the field moved on.
         while selection != originalWord, selection == caret || selection == nil, wordIsIntact(), waitForEditor() {
@@ -210,13 +212,16 @@ public struct LayoutReplacement {
         // Some hosts rewrite the text before the word (for example turning a command into an inline chip) in
         // reaction to the selection change itself, so the context is checked once more now that it is selected.
         // The case is read again right before the write: the host may capitalize the word while it is selected.
-        guard selection == originalWord, isContextIntact(), editor.isFocused(), let word = currentWord() else {
+        guard selection == originalWord else {
+            trace(selection == caret || selection == nil ? "selection not reported" : "selection moved")
             return .skipped
         }
+        guard isContextIntact() else { trace("context changed on select"); return .skipped }
+        guard editor.isFocused() else { trace("focus lost on select"); return .skipped }
+        guard let word = currentWord() else { trace("word changed on select"); return .skipped }
         let alternate = candidate.replacement(forFieldWord: word)
-        guard alternate.utf16.count == replacementLength, editor.replaceSelection(with: alternate) else {
-            return .skipped
-        }
+        guard alternate.utf16.count == replacementLength else { trace("case changed length"); return .skipped }
+        guard editor.replaceSelection(with: alternate) else { trace("write refused"); return .skipped }
 
         let wordEnd = NSRange(location: newCaretLocation - 1, length: 0)
         let newCaret = NSRange(location: newCaretLocation, length: 0)
@@ -230,11 +235,11 @@ public struct LayoutReplacement {
         while !isWritten, wordIsIntact(), waitForEditor() {
             isWritten = replacementIsWritten()
         }
-        guard isWritten else { return .skipped }
+        guard isWritten else { trace(wordIsIntact() ? "write not reported" : "write differs"); return .skipped }
         // The word is gone, so the rollback has nothing left to restore. From here on the only risk is a
         // selection left on the corrected text, which the next keystroke would overwrite.
         finished = true
-        guard editor.isFocused() else { return .skipped }
+        guard editor.isFocused() else { trace("focus lost after write"); return .skipped }
 
         let after = editor.selection()
         if after == newCaret { return .replaced }
