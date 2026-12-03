@@ -14,6 +14,51 @@ extension LayoutTextEditing {
     public func inlineObjectRanges(in range: NSRange) -> [NSRange]? { nil }
 }
 
+extension LayoutCandidate {
+    /// Whether `word`, the text the field holds where the typed word should be, is the host's rendering of it.
+    ///
+    /// The keys are the only input between the start of the word and the space (the monitor resets on anything
+    /// else), but the host can still rewrite the word on that space: automatic capitalization turns the first word of a
+    /// sentence into `Ghbdsn`, and the system spelling correction, which sees a word typed in the wrong layout as a
+    /// typo, turns `ntrcn` into `nrtcn`. A rewrite is accepted when it keeps the first letter and is at most two edits
+    /// away from the typed word (one for words of up to three letters), so text the host did not derive from these
+    /// keys is still left alone.
+    public func accepts(fieldWord word: String) -> Bool {
+        if word.utf16.elementsEqual(typed.utf16) || word == Self.capitalizingFirst(typed) { return true }
+        guard let first = word.first, let typedFirst = typed.first,
+              first.lowercased() == typedFirst.lowercased(),
+              word.allSatisfy({ $0.isLetter || LayoutLanguage.apostrophes.contains($0) }) else { return false }
+        let limit = typed.count <= 3 ? 1 : 2
+        return Self.editDistance(Array(word.lowercased()), Array(typed.lowercased()), limit: limit) <= limit
+    }
+
+    /// Levenshtein distance, cut short once it exceeds `limit`.
+    static func editDistance(_ lhs: [Character], _ rhs: [Character], limit: Int) -> Int {
+        guard abs(lhs.count - rhs.count) <= limit else { return limit + 1 }
+        var previous = Array(0...rhs.count)
+        for (i, left) in lhs.enumerated() {
+            var current = [i + 1]
+            for (j, right) in rhs.enumerated() {
+                current.append(min(previous[j + 1] + 1, current[j] + 1, previous[j] + (left == right ? 0 : 1)))
+            }
+            guard current.min()! <= limit else { return limit + 1 }
+            previous = current
+        }
+        return previous[rhs.count]
+    }
+
+    /// The text that replaces `fieldWord`, keeping a capital first letter the host added.
+    public func replacement(forFieldWord fieldWord: String) -> String {
+        guard fieldWord.first?.isUppercase == true, typed.first?.isUppercase != true else { return alternate }
+        return Self.capitalizingFirst(alternate)
+    }
+
+    static func capitalizingFirst(_ word: String) -> String {
+        guard let first = word.first, first.isLowercase else { return word }
+        return first.uppercased() + word.dropFirst()
+    }
+}
+
 public enum LayoutReplacementResult: Equatable {
     case waitingForSpace
     case skipped
@@ -28,6 +73,39 @@ public enum LayoutReplacementTrigger {
 public struct LayoutReplacementTarget: Equatable, Sendable {
     public let caret: NSRange
     public let wordRange: NSRange
+    /// The word as the field held it when the target was verified, which may be the host's rewrite of the typed word.
+    public let fieldWord: String
+
+    init(caret: NSRange, wordRange: NSRange, fieldWord: String) {
+        self.caret = caret
+        self.wordRange = wordRange
+        self.fieldWord = fieldWord
+    }
+
+    /// Two targets are the same place in the field; the host may still change the word's case in between.
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.caret == rhs.caret && lhs.wordRange == rhs.wordRange
+    }
+
+    /// Finds the word that ends with the space before `caret` in `text`, the field's text up to the caret.
+    ///
+    /// `textStartsField` says `text` begins at the start of the field; otherwise a word that fills all of `text` may
+    /// continue before it and is not accepted.
+    static func locate(
+        candidate: LayoutCandidate, in text: String, caret: NSRange, textStartsField: Bool
+    ) -> LayoutReplacementVerification {
+        guard text.last == " " else { return .waitingForSpace }
+        let body = text.dropLast()
+        let wordStart = body.lastIndex(where: { LayoutReplacement.isWordBoundary(String($0)) })
+            .map { body.index(after: $0) }
+        guard wordStart != nil || textStartsField else { return .waitingForSpace }
+        let word = String(body[(wordStart ?? body.startIndex)...])
+        guard !word.isEmpty, candidate.accepts(fieldWord: word) else { return .waitingForSpace }
+        let length = word.utf16.count
+        let location = caret.location - 1 - length
+        guard location >= 0 else { return .skipped }
+        return .verified(.init(caret: caret, wordRange: NSRange(location: location, length: length), fieldWord: word))
+    }
 
     fileprivate var originalRange: NSRange {
         NSRange(location: wordRange.location, length: wordRange.length + 1)
@@ -96,13 +174,16 @@ public struct LayoutReplacement {
         let caret = verified.caret
         let originalWord = verified.wordRange
         let originalRange = verified.originalRange
-        let original = candidate.typed + " "
         let wordStart = originalWord.location
-        let replacementLength = candidate.alternate.utf16.count
+        let replacementLength = candidate.replacement(forFieldWord: verified.fieldWord).utf16.count
         let (newCaretLocation, overflow) = wordStart.addingReportingOverflow(replacementLength + 1)
-        func wordIsIntact() -> Bool {
-            editor.text(in: originalRange)?.utf16.elementsEqual(original.utf16) == true
+        /// The word currently in the field, or nil once it is no longer the typed word (or its rewrite) plus a space.
+        func currentWord() -> String? {
+            guard let text = editor.text(in: originalRange), text.last == " " else { return nil }
+            let word = String(text.dropLast())
+            return word.utf16.count == originalWord.length && candidate.accepts(fieldWord: word) ? word : nil
         }
+        func wordIsIntact() -> Bool { currentWord() != nil }
 
         // Everything that can be decided without the selection is decided here, with the slow context check first,
         // so that the last checks before `select` are also the most recent ones.
@@ -127,13 +208,19 @@ public struct LayoutReplacement {
         // the corrected word and lets the pending keystroke land after it, so the write wins when it is still safe.
         // Some hosts rewrite the text before the word (for example turning a command into an inline chip) in
         // reaction to the selection change itself, so the context is checked once more now that it is selected.
-        guard selection == originalWord, isContextIntact(), editor.isFocused(), wordIsIntact(),
-              editor.replaceSelection(with: candidate.alternate) else { return .skipped }
+        // The case is read again right before the write: the host may capitalize the word while it is selected.
+        guard selection == originalWord, isContextIntact(), editor.isFocused(), let word = currentWord() else {
+            return .skipped
+        }
+        let alternate = candidate.replacement(forFieldWord: word)
+        guard alternate.utf16.count == replacementLength, editor.replaceSelection(with: alternate) else {
+            return .skipped
+        }
 
         let wordEnd = NSRange(location: newCaretLocation - 1, length: 0)
         let newCaret = NSRange(location: newCaretLocation, length: 0)
         let replacementRange = NSRange(location: wordStart, length: replacementLength + 1)
-        let replacement = candidate.alternate + " "
+        let replacement = alternate + " "
         func replacementIsWritten() -> Bool {
             editor.text(in: replacementRange)?.utf16.elementsEqual(replacement.utf16) == true
         }
@@ -172,21 +259,23 @@ public struct LayoutReplacement {
     public func verify(in editor: some LayoutTextEditing) -> LayoutReplacementVerification {
         guard editor.isFocused(), let caret = editor.selection(), caret.length == 0,
               caret.location != NSNotFound,
-              caret.location == observedCaret || caret.location == observedCaret + 1 else {
+              Self.isNearObservedCaret(caret.location, observedCaret) else {
             return .skipped
         }
-        let original = candidate.typed + " "
-        let length = original.utf16.count
-        guard caret.location >= length else { return .waitingForSpace }
-        let start = caret.location - length
-        let range = NSRange(location: start, length: length)
-        guard let actual = editor.text(in: range) else { return .skipped }
-        guard actual.utf16.elementsEqual(original.utf16) else { return .waitingForSpace }
-        if start > 0 {
-            let preceding = editor.text(in: NSRange(location: start - 1, length: 1))
-            guard let preceding, Self.isWordBoundary(preceding) else { return .skipped }
-        }
-        return .verified(.init(caret: caret, wordRange: NSRange(location: start, length: length - 1)))
+        // Room for a rewrite up to two letters longer, the space, and the boundary before the word.
+        let window = min(caret.location, candidate.typed.utf16.count + 8)
+        guard window > 0 else { return .waitingForSpace }
+        let range = NSRange(location: caret.location - window, length: window)
+        guard let text = editor.text(in: range), text.utf16.count == window else { return .skipped }
+        return LayoutReplacementTarget.locate(
+            candidate: candidate, in: text, caret: caret, textStartsField: range.location == 0
+        )
+    }
+
+    /// The caret is where it was observed on the space, one further once the space is committed, or up to two more
+    /// when the host rewrote the word into a longer one. A caret before it was moved by someone else.
+    static func isNearObservedCaret(_ caret: Int, _ observed: Int) -> Bool {
+        caret >= observed && caret <= observed + 3
     }
 
     static func isWordBoundary(_ character: String) -> Bool {
@@ -217,7 +306,7 @@ public struct LayoutReplacement {
         // the word into a single attachment character. The word is then no longer where it was, but a selection
         // that still holds exactly the typed word is still ours to release.
         guard let selection, selection.length > 0,
-              editor.text(in: selection)?.utf16.elementsEqual(candidate.typed.utf16) == true else { return }
+              let selected = editor.text(in: selection), candidate.accepts(fieldWord: selected) else { return }
         let end = selection.upperBound
         let isFollowedBySpace = editor.text(in: NSRange(location: end, length: 1)) == " "
         _ = editor.select(NSRange(location: isFollowedBySpace ? end + 1 : end, length: 0))

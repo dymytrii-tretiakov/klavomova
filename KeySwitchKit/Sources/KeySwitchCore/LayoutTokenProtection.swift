@@ -165,10 +165,12 @@ public struct LayoutCorrectionContext: Equatable, Sendable {
     private let digest: SHA256Digest
     private let inlineObjects: [NSRange]?
 
-    private init(target: LayoutReplacementTarget, prefix: String, inlineObjects: [NSRange]?) {
+    /// `leadingText` is the text before the word. The word itself is verified separately, in the forms
+    /// `LayoutCandidate.form(of:)` accepts, so a host that capitalizes it does not invalidate the context.
+    private init(target: LayoutReplacementTarget, leadingText: String, inlineObjects: [NSRange]?) {
         self.target = target
         self.inlineObjects = inlineObjects
-        digest = SHA256.hash(data: Data(prefix.utf8))
+        digest = SHA256.hash(data: Data(leadingText.utf8))
     }
 
     public enum Capture: Equatable {
@@ -186,10 +188,8 @@ public struct LayoutCorrectionContext: Equatable, Sendable {
         guard editor.isFocused(), let caret = editor.selection(), caret.length == 0,
               observedSelection.length == 0, observedSelection.location >= 0,
               observedSelection.location <= maxPrefixLength,
-              caret.location == observedSelection.location || caret.location == observedSelection.location + 1,
+              LayoutReplacement.isNearObservedCaret(caret.location, observedSelection.location),
               caret.location <= maxPrefixLength, !candidate.typed.isEmpty else { return .unverified }
-        let suffix = candidate.typed + " "
-        let length = suffix.utf16.count
         guard caret.location > 0 else { return .waitingForSpace }
         let range = NSRange(location: 0, length: caret.location)
         guard let prefix = editor.text(in: range), prefix.utf16.count == range.length else { return .unverified }
@@ -197,25 +197,22 @@ public struct LayoutCorrectionContext: Equatable, Sendable {
 
         let kind = LayoutTokenKind.atEnd(of: String(prefix.dropLast()))
         guard kind == .plainText else { return .protected(kind) }
-        guard caret.location >= length, prefix.utf16.suffix(length).elementsEqual(suffix.utf16) else {
-            return .waitingForSpace
-        }
-        let start = caret.location - length
-        if start > 0 {
-            let preceding = editor.text(in: NSRange(location: start - 1, length: 1))
-            guard let preceding, LayoutReplacement.isWordBoundary(preceding) else { return .unverified }
-        }
-        let target = LayoutReplacementTarget(caret: caret, wordRange: NSRange(location: start, length: length - 1))
+        guard case .verified(let target) = LayoutReplacementTarget.locate(
+            candidate: candidate, in: prefix, caret: caret, textStartsField: true
+        ) else { return .waitingForSpace }
+        let leadingText = String(prefix.utf16.prefix(target.wordRange.location)) ?? ""
         let inlineObjects = editor.inlineObjectRanges(in: range)
         if inlineObjects?.contains(where: { NSIntersectionRange($0, target.wordRange).length > 0 }) == true {
             return .protected(.inlineObject)
         }
-        return .verified(Self(target: target, prefix: prefix, inlineObjects: inlineObjects))
+        return .verified(Self(target: target, leadingText: leadingText, inlineObjects: inlineObjects))
     }
 
     public func matchesText(in editor: some LayoutTextEditing) -> Bool {
         let range = NSRange(location: 0, length: target.caret.location)
-        guard let prefix = editor.text(in: range), prefix.utf16.count == range.length else { return false }
-        return SHA256.hash(data: Data(prefix.utf8)) == digest && editor.inlineObjectRanges(in: range) == inlineObjects
+        let leading = NSRange(location: 0, length: target.wordRange.location)
+        let leadingText = leading.length == 0 ? "" : editor.text(in: leading)
+        guard let leadingText, leadingText.utf16.count == leading.length else { return false }
+        return SHA256.hash(data: Data(leadingText.utf8)) == digest && editor.inlineObjectRanges(in: range) == inlineObjects
     }
 }

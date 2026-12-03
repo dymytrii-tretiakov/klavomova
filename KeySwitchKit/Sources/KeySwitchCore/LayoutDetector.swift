@@ -30,7 +30,7 @@ public enum LayoutLanguage: String, Codable, Hashable, Sendable {
 
     private static let englishLetters = Set("abcdefghijklmnopqrstuvwxyz")
     private static let ukrainianLetters = Set("абвгґдеєжзиіїйклмнопрстуфхцчшщьюя")
-    fileprivate static let apostrophes: Set<Character> = ["'", "’", "ʼ"]
+    static let apostrophes: Set<Character> = ["'", "’", "ʼ"]
 }
 
 public enum SpellingValidity: Equatable, Sendable {

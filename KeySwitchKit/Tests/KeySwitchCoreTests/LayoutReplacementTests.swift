@@ -30,7 +30,7 @@ func waitsForTheAlreadyObservedSpaceToAppear() throws {
     #expect(editor.content == "привіт ")
 }
 
-@Test(arguments: ["?ghbdsn ", "xghbdsn ", "Ghbdsn ", "ghbdsn\n"])
+@Test(arguments: ["?ghbdsn ", "xghbdsn ", "hgbdsn ", "gh-dsn ", "ghbdsn\n"])
 func neverWritesAnUnverifiedWordOrTokenSuffix(content: String) throws {
     let caret = content.utf16.count
     let editor = TestLayoutEditor(content, caret: caret)
@@ -391,4 +391,73 @@ func explicitUndoRestoresTheCaretIfTheHostRejectsTheWrite() throws {
     #expect(!edit.apply(in: editor, selection: caret, isCurrent: { true }))
     #expect(editor.content == "привіт ")
     #expect(editor.selectedRange == caret)
+}
+
+@Test
+func keepsTheCapitalLetterAHostAddedAfterTheSpace() throws {
+    let editor = TestLayoutEditor("Ghbdsn ", caret: 7)
+    let edit = try makeEdit()
+
+    #expect(edit.attempt(in: editor, isCurrent: { true }) == .replaced)
+    #expect(editor.content == "Привіт ")
+    #expect(editor.textWrites == ["Привіт"])
+}
+
+@Test
+func contextSurvivesAHostCapitalizingTheWordAfterCapture() throws {
+    let editor = TestLayoutEditor("Ok. ghbdsn ", caret: 11)
+    let candidate = LayoutCandidate(typed: "ghbdsn", alternate: "привіт")
+    guard case .verified(let context) = LayoutCorrectionContext.capture(
+        in: editor, candidate: candidate, observedSelection: NSRange(location: 11, length: 0)
+    ) else {
+        Issue.record("context was not captured")
+        return
+    }
+    editor.content = "Ok. Ghbdsn "
+    let edit = try makeEdit(observedCaret: 11)
+
+    #expect(context.matchesText(in: editor))
+    #expect(edit.attempt(
+        in: editor, matching: context.target, isCurrent: { true }, isContextIntact: { context.matchesText(in: editor) }
+    ) == .replaced)
+    #expect(editor.content == "Ok. Привіт ")
+}
+
+@Test
+func contextStillRejectsAChangeBeforeTheWord() throws {
+    let editor = TestLayoutEditor("Ok. ghbdsn ", caret: 11)
+    let candidate = LayoutCandidate(typed: "ghbdsn", alternate: "привіт")
+    guard case .verified(let context) = LayoutCorrectionContext.capture(
+        in: editor, candidate: candidate, observedSelection: NSRange(location: 11, length: 0)
+    ) else {
+        Issue.record("context was not captured")
+        return
+    }
+    editor.content = "Ox. ghbdsn "
+
+    #expect(!context.matchesText(in: editor))
+}
+
+@Test
+func replacesAWordTheHostSpellingCorrectionRewroteOnTheSpace() throws {
+    let editor = TestLayoutEditor("ok nrtcn ", caret: 9)
+    let edit = try #require(LayoutReplacement(
+        decision: decision(typed: "ntrcn", alternate: "текст"),
+        observedSelection: NSRange(location: 9, length: 0)
+    ))
+
+    #expect(edit.attempt(in: editor, isCurrent: { true }) == .replaced)
+    #expect(editor.content == "ok текст ")
+}
+
+@Test
+func leavesAWordTheHostDidNotDeriveFromTheKeys() throws {
+    let editor = TestLayoutEditor("ok nothing ", caret: 11)
+    let edit = try #require(LayoutReplacement(
+        decision: decision(typed: "ntrcn", alternate: "текст"),
+        observedSelection: NSRange(location: 11, length: 0)
+    ))
+
+    #expect(edit.attempt(in: editor, isCurrent: { true }) != .replaced)
+    #expect(editor.content == "ok nothing ")
 }
