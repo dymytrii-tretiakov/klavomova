@@ -729,6 +729,17 @@
         }
       }
     },
+    "Klavomova, access required": {
+      "extractionState": "manual",
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klavomova, потрібен доступ"
+          }
+        }
+      }
+    },
     "Klavomova, correction available": {
       "extractionState": "manual",
       "localizations": {

@@ -38,13 +38,26 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
     /// Where the open panel hangs from. Kept while it is open so a changing status item width cannot move it.
     private var statusPopoverAnchor: NSRect?
     private lazy var resources = MacResourceMonitor { [weak self] in self?.updateStatusButton() }
-    private lazy var menuBarIcon: NSImage? = {
-        guard let url = Bundle.main.url(forResource: "MenuBarIcon", withExtension: "svg"),
-              let image = NSImage(contentsOf: url) else { return nil }
-        image.isTemplate = true
-        image.size = NSSize(width: 16, height: 16)
-        return image
+    private lazy var menuBarIcons: [StatusIcon: NSImage] = {
+        let names: [StatusIcon: String] = [
+            .idle: "MenuBarIcon", .suggestion: "MenuBarIconSuggestion",
+            .paused: "MenuBarIconPaused", .accessRequired: "MenuBarIconAccess",
+        ]
+        return names.compactMapValues { name in
+            guard let url = Bundle.main.url(forResource: name, withExtension: "svg"),
+                  let image = NSImage(contentsOf: url) else { return nil }
+            image.isTemplate = true
+            image.size = NSSize(width: 16, height: 16)
+            return image
+        }
     }()
+    private var statusIcon: StatusIcon {
+        StatusIcon(
+            access: inputAccess.currentAccess(), isPaused: preferences.isPaused, hasSuggestion: suggestion != nil
+        )
+    }
+    private var menuBarIcon: NSImage? { menuBarIcons[statusIcon] ?? menuBarIcons[.idle] }
+    private var accessPoll: Timer?
     private var settingsWindow: NSWindow?
     private var settingsOrigin: NSRunningApplication?
     private var keyMonitor: Any?
@@ -355,7 +368,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        settingsState.access = inputAccess.currentAccess()
+        refreshAccess()
         refreshSeason()
     }
 
@@ -440,7 +453,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         closeKeyboardPanel(discardSuggestion: true, restoreFocus: false)
         statusPopoverOrigin = keyboardOrigin
         if keyboardOrigin != nil { NSApplication.shared.activate() }
-        settingsState.access = inputAccess.currentAccess()
+        refreshAccess()
         popoverLayout.menu.select(nil)
         refreshSeason()
         refreshPopoverLanguage()
@@ -573,7 +586,7 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
     }
 
     private func prepareSettings() {
-        settingsState.access = inputAccess.currentAccess()
+        refreshAccess()
         settingsState.selected = settingsControls.first ?? .refreshAccess
         settingsState.showsCursor = false
         settingsState.isRecording = false
@@ -712,12 +725,12 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
             preferences.setAutomaticReplacementEnabled(enabled)
         case .inputMonitoring:
             inputAccess.request(.inputMonitoring)
-            settingsState.access = inputAccess.currentAccess()
+            refreshAccess()
         case .accessibility:
             inputAccess.request(.accessibility)
-            settingsState.access = inputAccess.currentAccess()
+            refreshAccess()
         case .refreshAccess:
-            settingsState.access = inputAccess.currentAccess()
+            refreshAccess()
         case .addApplicationProfile:
             chooseApplication()
         case .editApplicationProfile(let identifier):
@@ -901,14 +914,32 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         }
     }
 
+    /// Re-reads the input permissions for Settings and the menu bar mark.
+    private func refreshAccess() {
+        let access = inputAccess.currentAccess()
+        if settingsState.access != access { settingsState.access = access }
+        updateStatusButton()
+    }
+
+    /// The system posts nothing when input permissions are granted, so look again while the mark asks for them.
+    private func pollAccess(_ isMissing: Bool) {
+        guard isMissing != (accessPoll != nil) else { return }
+        accessPoll?.invalidate()
+        accessPoll = isMissing ? Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refreshAccess() }
+        } : nil
+    }
+
     private func updateStatusButton() {
-        let label = if preferences.isPaused {
-            String(localized: "Klavomova, correction paused")
-        } else if suggestion != nil {
-            String(localized: "Klavomova, correction available")
-        } else {
-            String(localized: "Klavomova")
+        let state = statusIcon
+        let label = switch state {
+        case .accessRequired: String(localized: "Klavomova, access required")
+        case .paused: String(localized: "Klavomova, correction paused")
+        case .suggestion: String(localized: "Klavomova, correction available")
+        case .idle: String(localized: "Klavomova")
         }
+        let icon = menuBarIcons[state] ?? menuBarIcons[.idle]
+        pollAccess(state == .accessRequired)
         guard let button = statusItem?.button else { return }
         let metrics = ResourceIndicator.allCases.filter { resources.enabled.contains($0) }.map { indicator in
             let value = indicator.fraction(in: resources.latest)?.formatted(.percent.precision(.fractionLength(0)))
@@ -918,8 +949,8 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
         let description = ([label] + metrics).joined(separator: ", ")
         let image = ResourceStatusImage.make(
             enabled: resources.enabled, sample: resources.latest, appearance: button.effectiveAppearance,
-            leadingIcon: menuBarIcon
-        ) ?? menuBarIcon ?? NSImage(systemSymbolName: "keyboard", accessibilityDescription: label)
+            leadingIcon: icon
+        ) ?? icon ?? NSImage(systemSymbolName: "keyboard", accessibilityDescription: label)
         button.image = image
         button.title = image == nil ? "ї" : ""
         button.toolTip = description

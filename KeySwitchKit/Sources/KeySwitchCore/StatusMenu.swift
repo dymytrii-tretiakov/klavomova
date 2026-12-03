@@ -7,6 +7,23 @@ public enum StatusMenuItem: Hashable, Sendable {
     case settings, quit
 }
 
+/// What the menu bar mark shows. Missing access outranks a pause, and a pause outranks a waiting suggestion.
+public enum StatusIcon: Hashable, Sendable {
+    case idle, suggestion, paused, accessRequired
+
+    public init(access: InputAccess, isPaused: Bool, hasSuggestion: Bool) {
+        self = if !access.isReady {
+            .accessRequired
+        } else if isPaused {
+            .paused
+        } else if hasSuggestion {
+            .suggestion
+        } else {
+            .idle
+        }
+    }
+}
+
 public struct StatusMenu: Equatable, Sendable {
     public let items: [StatusMenuItem]
     public private(set) var selected: StatusMenuItem?

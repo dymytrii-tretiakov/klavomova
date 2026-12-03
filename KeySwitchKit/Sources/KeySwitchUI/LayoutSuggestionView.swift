@@ -19,7 +19,7 @@ public struct LayoutSuggestionView: View {
     public var body: some View {
         Button(action: openActions) {
             HStack(spacing: 8) {
-                BrandGlyph(size: 20, isCircle: true)
+                BrandGlyph(size: 20)
                 Text(verbatim: candidate.alternate)
                     .fontWeight(.semibold)
                     .lineLimit(1)

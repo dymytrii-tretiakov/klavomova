@@ -66,7 +66,6 @@ public struct LayoutKeyboardSettingsView: View {
     private var hero: some View {
         HStack(spacing: 14) {
             BrandGlyph(size: 52)
-                .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Klavomova")
                     .font(.title2.weight(.bold))

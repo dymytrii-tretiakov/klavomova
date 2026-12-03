@@ -9,6 +9,10 @@
 /* Begin PBXBuildFile section */
 		000000000000000100000061 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000060 /* Localizable.xcstrings */; };
 		000000000000000100000051 /* MenuBarIcon.svg in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000050 /* MenuBarIcon.svg */; };
+		000000000000000100000071 /* Klavomova.icon in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000070 /* Klavomova.icon */; };
+		000000000000000100000054 /* MenuBarIconAccess.svg in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000053 /* MenuBarIconAccess.svg */; };
+		000000000000000100000056 /* MenuBarIconPaused.svg in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000055 /* MenuBarIconPaused.svg */; };
+		000000000000000100000058 /* MenuBarIconSuggestion.svg in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000057 /* MenuBarIconSuggestion.svg */; };
 		000000000000000100000011 /* KlavomovaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000100000010 /* KlavomovaApp.swift */; };
 		000000000000000100000031 /* KeySwitchPlatform in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000100000030 /* KeySwitchPlatform */; };
 		000000000000000100000033 /* KeySwitchUI in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000100000032 /* KeySwitchUI */; };
@@ -17,6 +21,10 @@
 /* Begin PBXFileReference section */
 		000000000000000100000060 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		000000000000000100000050 /* MenuBarIcon.svg */ = {isa = PBXFileReference; lastKnownFileType = image.svg; path = Design/MenuBarIcon.svg; sourceTree = "<group>"; };
+		000000000000000100000070 /* Klavomova.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = Design/Klavomova.icon; sourceTree = "<group>"; };
+		000000000000000100000053 /* MenuBarIconAccess.svg */ = {isa = PBXFileReference; lastKnownFileType = image.svg; path = Design/MenuBarIconAccess.svg; sourceTree = "<group>"; };
+		000000000000000100000055 /* MenuBarIconPaused.svg */ = {isa = PBXFileReference; lastKnownFileType = image.svg; path = Design/MenuBarIconPaused.svg; sourceTree = "<group>"; };
+		000000000000000100000057 /* MenuBarIconSuggestion.svg */ = {isa = PBXFileReference; lastKnownFileType = image.svg; path = Design/MenuBarIconSuggestion.svg; sourceTree = "<group>"; };
 		000000000000000000000120 /* Klavomova.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Klavomova.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		000000000000000100000010 /* KlavomovaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KlavomovaApp.swift; sourceTree = "<group>"; };
 		000000000000000100000012 /* Configuration/Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Configuration/Base.xcconfig; sourceTree = "<group>"; };
@@ -41,6 +49,10 @@
 				000000000000000100000003 /* Klavomova */,
 				000000000000000100000012 /* Configuration/Base.xcconfig */,
 				000000000000000100000050 /* MenuBarIcon.svg */,
+				000000000000000100000070 /* Klavomova.icon */,
+				000000000000000100000053 /* MenuBarIconAccess.svg */,
+				000000000000000100000055 /* MenuBarIconPaused.svg */,
+				000000000000000100000057 /* MenuBarIconSuggestion.svg */,
 				000000000000000100000004 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -122,6 +134,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				000000000000000100000051 /* MenuBarIcon.svg in Resources */,
+				000000000000000100000071 /* Klavomova.icon in Resources */,
+				000000000000000100000054 /* MenuBarIconAccess.svg in Resources */,
+				000000000000000100000056 /* MenuBarIconPaused.svg in Resources */,
+				000000000000000100000058 /* MenuBarIconSuggestion.svg in Resources */,
 				000000000000000100000061 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

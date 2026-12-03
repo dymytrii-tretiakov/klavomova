@@ -29,23 +29,21 @@ public enum KlavomovaStyle {
     static let hairline = Color.primary.opacity(0.08)
 }
 
-/// The app mark: the letter «ї» on a violet key.
+/// The app mark: the app's own icon, so every surface shows the same glass key with «ї».
 struct BrandGlyph: View {
+    /// Side of the visible icon shape.
     let size: CGFloat
-    var isCircle = false
+
+    /// A macOS icon keeps a margin around its shape (824 of 1024 px), so the image is drawn larger than `size`.
+    private static let canvasScale: CGFloat = 1024 / 824
 
     var body: some View {
-        Text(verbatim: "ї")
-            .font(.system(size: size * 0.62, weight: .bold, design: .rounded))
-            .foregroundStyle(.white)
+        Image(nsImage: NSApplication.shared.applicationIconImage)
+            .resizable()
+            .interpolation(.high)
+            .frame(width: size * Self.canvasScale, height: size * Self.canvasScale)
             .frame(width: size, height: size)
-            .background(KlavomovaStyle.brandGradient, in: shape)
-            .overlay { shape.strokeBorder(.white.opacity(0.22), lineWidth: max(0.5, size / 48)) }
             .accessibilityHidden(true)
-    }
-
-    private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: isCircle ? size / 2 : size * 0.26, style: .continuous)
     }
 }
 

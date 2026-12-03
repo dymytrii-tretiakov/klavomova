@@ -12,6 +12,16 @@ func statusMenuOffersLayoutsOnlyWithAccess() {
 }
 
 @Test
+func statusIconShowsTheMostBlockingState() {
+    let ready = InputAccess(canMonitorInput: true, canUseAccessibility: true)
+    let blocked = InputAccess(canMonitorInput: true, canUseAccessibility: false)
+    #expect(StatusIcon(access: ready, isPaused: false, hasSuggestion: false) == .idle)
+    #expect(StatusIcon(access: ready, isPaused: false, hasSuggestion: true) == .suggestion)
+    #expect(StatusIcon(access: ready, isPaused: true, hasSuggestion: true) == .paused)
+    #expect(StatusIcon(access: blocked, isPaused: true, hasSuggestion: true) == .accessRequired)
+}
+
+@Test
 func statusMenuListsSeasonalRowsBeforeSettings() {
     let access = InputAccess(canMonitorInput: false, canUseAccessibility: false)
     #expect(StatusMenu(access: access, seasonalEffects: true, seasonPreview: true).items == [
