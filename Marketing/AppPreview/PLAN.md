@@ -79,6 +79,17 @@ Generate on a paid Suno plan (Pro or Premier). Songs made on the free plan stay 
 
 Settings: Instrumental on. Generate four to six takes per prompt and pick one with a clean 120 BPM grid and a hard ending or a clean bar to cut on. Suno writes 2–4 minute tracks; the edit takes a 30-second window and fades the tail.
 
+### Chosen track
+
+`assets/music/clean-bar-ending.mp3` ("Clean Bar Ending", made with Suno). Measured from the file:
+
+- 74.1 s, MP3 48 kHz stereo, −17.5 LUFS integrated, LRA 3.5 LU.
+- Tempo 120.0 BPM. Downbeats fall at 0.125 s + 2 s × n.
+- Strong hits at about 66.2 s and 68.2 s. From 68 s the track decays (−25 dBFS at 68 s, −32 at 70 s, −60 at 73 s) and is silent from 73.0 s.
+- The 30 s cut uses track time 40.125–70.125 s. The final hit at 68.125 s lands on 0:28, the start of scene 7, and a 0.6 s fade closes the tail at 0:30. A listening copy is `assets/music/preview-30s-cut.m4a`.
+
+Unverified: the plan the track was made on. Commercial use needs a Pro or Premier plan at the time of generation.
+
 ### Prompt A — glassy minimal (primary)
 
 Style:
@@ -134,7 +145,7 @@ Notes: no artist names in prompts (Suno rejects them). If the tempo drifts, rege
 
 Licensing rule: CC0 sounds may be committed. Pixabay, Mixkit and Sonniss sounds may be used in the video but not redistributed as raw files, and this repository is public. So all downloaded audio goes in `Marketing/AppPreview/assets/` (git-ignored), and the table below records where each file came from.
 
-I cannot listen to audio. The candidates are chosen by name, tags and duration; the user picks the final sounds by ear from an audition reel.
+I cannot listen to audio. The candidates are chosen by name, tags and duration; the user picks the final sounds by ear on `assets/audition.html` (190 candidates grouped by role, with tick boxes that build a picks list). [sfx-sources.json](sfx-sources.json) records the origin and licence of every downloaded file. Kenney's site and Pixabay refuse scripted downloads (HTTP 403): the Kenney packs came from their CC0 GitHub mirrors, and Pixabay is not used yet.
 
 | Role | Scenes | Character | First choice | Fallback |
 | --- | --- | --- | --- | --- |
