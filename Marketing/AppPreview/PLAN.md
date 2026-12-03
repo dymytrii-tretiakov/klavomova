@@ -26,14 +26,36 @@ Source: [App preview specifications](https://developer.apple.com/help/app-store-
 - **TextEdit on screen.** The correction is visible only inside another app's text field. Apple's "only content within the app" rule may be read strictly. Mitigation: keep the menu bar icon and Klavomova's popup in every correction shot, and show TextEdit as plain, unbranded paper (no toolbar, cropped window chrome).
 - **Ukrainian app name.** The UI keeps `Klavomova` in both localizations. The captions below do the same until a Ukrainian name is decided.
 
+## Localizations
+
+App Store Connect holds previews per localization, and the app ships `en` and `uk` (KV-21). Each language gets its own takes and its own render. The music, sound effects and timeline are shared.
+
+| | `en` cut | `uk` cut |
+| --- | --- | --- |
+| Klavomova UI | English | Ukrainian |
+| Launch arguments | `-AppleLanguages (en) -AppleLocale en_US` | `-AppleLanguages (uk) -AppleLocale uk_UA` |
+| Captions | EN column below | UK column below |
+| What gets typed | The same words in both: `ghbdsn` → `привіт`, `руддщ` → `hello`, `щл` → `ok`, `unlock` | Same |
+| Screenshots | 2880 × 1800 set from the `en` takes | Set from the `uk` takes |
+
+Other localizations fall back to the `en` preview until they get their own.
+
+The demo runs the Debug build with launch arguments only, so the app code stays untouched and the user's saved settings are not changed. Arguments go to the argument domain of `UserDefaults`, which overrides stored values for that launch:
+
+- `-layoutAutomaticReplacementEnabled YES -layoutCorrectionPaused NO`: replacement on, not paused.
+- `-layoutExceptions <> -layoutApplicationProfiles <> -layoutActionHotKey <>`: empty data, so no saved exceptions, per-app profiles or a custom shortcut leak into the take; the shortcut falls back to the default `⌃⇧⌘K`.
+- `-KlavomovaSeasonPreview 2027-01-01` (web cut only): seasonal effects available on any date in Debug builds.
+
+TextEdit menus follow the system language. The cuts crop them out, so one system language serves both takes.
+
 ## Capture setup
 
 - **Display:** record the built-in Retina display at native resolution (16:10). The edit crops 16:9 regions and zooms in, so the menu bar stays sharp at 1080p.
 - **Desktop:** plain dark wallpaper, Finder desktop icons hidden, Focus "Do Not Disturb" on, Dock hidden. Other apps' menu bar items are cropped out, or hidden with a menu bar manager if one is installed.
 - **Input sources:** `ABC` and the modern `Ukrainian` only, as in the KV-03 checks.
 - **TextEdit:** a new plain-text document, 28 pt SF Pro, window centred and sized to the 16:9 safe area.
-- **Demo mode (to build):** a `DEBUG`-only launch argument `-KlavomovaDemo` that fixes CPU, RAM and SSD to calm values, forces the season preview to January 1 for the web cut, and turns on automatic replacement. It must not change behaviour in Release builds.
-- **Driver (to build):** a script that types each scene with human timing (60–110 ms per key, slight jitter), presses the hotkeys, clicks the menu bar item and logs every keystroke with a timestamp. The log drives sound placement in the edit.
+- **Demo state:** set by launch arguments (see Localizations); no demo code in the app. CPU, RAM and SSD show real values, so close heavy apps before a take.
+- **Driver:** `drive/Driver.swift` types each scene with human timing (70–110 ms per key, slight jitter), switches input sources, presses the hotkeys, clicks the menu bar item and panel rows through Accessibility, and logs every event with a wall-clock timestamp. `drive/take.sh` records the screen with ffmpeg next to the driver, so the log lines up with the video and drives sound placement in the edit.
 - **Permissions:** the terminal that runs the driver needs Accessibility; the recorder needs Screen Recording. The user grants both once.
 - **Cleaning Mode:** the filter blocks synthetic events (KV-11), so the driver cannot type `unlock`. The user types `unlock` on the physical keyboard during that take, or the take shows the countdown reaching zero.
 
