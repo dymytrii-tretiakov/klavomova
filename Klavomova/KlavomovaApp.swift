@@ -29,9 +29,12 @@ private final class KlavomovaAppDelegate: NSObject, NSApplicationDelegate, NSWin
     )
     private var sourceObserver: NSObjectProtocol?
     private var seasonObservers: [NSObjectProtocol] = []
-    /// The garland under the menu bar and the snow over the desktop. Its panels sit above ordinary windows, so
-    /// the window list it reads never contains them.
-    private lazy var seasonalOverlay = SeasonalDesktopOverlay(windowFrames: { MacWindowFrames.visible().map(\.frame) })
+    /// The garland under the menu bar and the snow over the desktop, behind every window. It leaves its own
+    /// panels out of the window list it reads.
+    private lazy var seasonalOverlay = SeasonalDesktopOverlay(
+        windows: { MacWindowFrames.visible().map { SeasonalDesktopWindow(id: $0.number, frame: $0.frame) } },
+        dock: { MacDockFrame.current() }
+    )
     private let settingsState = SettingsNavigation()
     private let suggestionPanel = SuggestionPanel()
     private let statusPopover = StatusPopoverPanel()

@@ -388,50 +388,129 @@ struct GarlandMotion {
 
 // MARK: - Snow
 
-/// Snow lying on a horizontal edge (a window's top or the floor) as a height field. `depth` never exceeds `limit`,
-/// which is zero where another window covers the edge and tapers to zero at both ends of every open stretch.
+/// Snow lying on a horizontal edge as a height field: the top of a window or of the Dock, or the bottom of the
+/// screen. A bank belongs to its edge. It is told where the edge went (`move`, `resize`) and answers with inertia:
+/// the snow lags, slides, spills off the trailing end, breaks away when the edge is jerked, and hangs in the air
+/// for a moment when the edge drops from under it. Whatever comes off is handed over as `crumbs`.
 struct SnowBank {
+    /// Snow that came off the bank and waits to become falling particles.
+    struct Crumb {
+        var position: CGPoint
+        var velocity: CGVector
+        /// pt²
+        var area: CGFloat
+        /// Whether it may land on an edge again, or falls past them all to the floor.
+        var settles: Bool
+    }
+
     static let nominalBinWidth: CGFloat = 4
+    /// Length of the rounded shoulders at the ends of an edge without corners (the floor).
     static let taper: CGFloat = 12
     /// Depth difference between neighbouring bins beyond which snow slides downhill.
     static let maxSlope: CGFloat = 0.9
-    /// Open stretches narrower than this hold no snow.
-    static let minOpenWidth: CGFloat = 28
+    /// Seconds in which sliding snow takes up the speed of the edge under it.
+    static let grip: CGFloat = 0.06
+    /// Smoothing of the edge's measured speed; window positions arrive in uneven steps.
+    static let velocitySmoothing: CGFloat = 0.03
+    /// Speed of the snow relative to its edge (pt/s) at which it starts to break away, and at which it all does.
+    static let slipStart: CGFloat = 160
+    static let slipFull: CGFloat = 560
+    /// Share of the bank that breaks away per second at full slip.
+    static let breakawayRate: CGFloat = 14
+    /// How fast snow left in the air falls back onto its edge, pt/s². Far below real gravity on purpose: at real
+    /// gravity the snow would never visibly leave a window dragged by hand.
+    static let gravity: CGFloat = 2600
+    /// A bank further than this above its edge falls apart into flakes.
+    static let breakHeight: CGFloat = 18
+    /// Sliding snow may pile up to this multiple of what a place normally holds; it packs down afterwards.
+    static let overfill: CGFloat = 1.6
+    /// An edge that went this far in one report (pt), or this fast (pt/s), was not dragged: it is simply
+    /// somewhere else now and its snow stays behind.
+    static let jump: CGFloat = 500
+    static let jumpSpeed: CGFloat = 6000
 
     let id: Int
     /// Left end of the edge.
-    let originX: CGFloat
-    /// The y the snow lies on.
-    let baseline: CGFloat
-    let width: CGFloat
+    private(set) var originX: CGFloat
+    /// The y of the edge's flat part.
+    private(set) var baseline: CGFloat
+    private(set) var width: CGFloat
     let maxDepth: CGFloat
+    /// Radius of the corners at both ends of the edge; 0 for an edge that ends at the screen's sides.
+    let cornerRadius: CGFloat
     private(set) var depth: [CGFloat] = []
+    /// What each place normally holds: nothing on the steep part of a corner, most on the flat.
     private(set) var limit: [CGFloat] = []
-    private(set) var isOpen: [Bool] = []
+    /// How far below `baseline` the edge is under each bin: the corner arcs.
+    private(set) var drop: [CGFloat] = []
+    /// Stretches where something else is in front of the strip above the edge. Snow there is out of sight; it
+    /// stays as it is and collects no more.
+    private(set) var isCovered: [Bool] = []
     private(set) var binWidth = SnowBank.nominalBinWidth
+    /// The snow's own velocity: `dx` lags the edge's while it slides, `dy` is its fall while it is in the air.
+    private(set) var velocity = CGVector.zero
+    private(set) var edgeVelocity = CGVector.zero
+    /// Height of the snow above its edge after the edge dropped from under it.
+    private(set) var lift: CGFloat = 0
+    /// 0...1: how much an edge pushing upwards has pressed the snow together.
+    private(set) var squash: CGFloat = 0
+    /// False where the edge is too close to the menu bar or the floor to carry snow.
+    var hasHeadroom = true
+    private(set) var crumbs: [Crumb] = []
     /// Depth that has landed but not yet packed down into `depth`.
     private var settling: [CGFloat] = []
     private var sweepsForward = true
 
-    init(id: Int = 0, originX: CGFloat = 0, baseline: CGFloat = 0, width: CGFloat = 0, maxDepth: CGFloat = 0) {
+    init(
+        id: Int = 0, originX: CGFloat = 0, baseline: CGFloat = 0, width: CGFloat = 0, maxDepth: CGFloat = 0,
+        cornerRadius: CGFloat = 0
+    ) {
         self.id = id
         self.originX = originX
         self.baseline = baseline
         self.width = width
         self.maxDepth = maxDepth
+        self.cornerRadius = max(0, min(cornerRadius, width / 2 - 4))
+        allocate()
+    }
+
+    private mutating func allocate() {
         let count = Int((width / Self.nominalBinWidth).rounded())
-        guard count >= 6, maxDepth > 0 else { return }
+        guard count >= 6, maxDepth > 0 else {
+            depth = []
+            settling = []
+            limit = []
+            drop = []
+            isCovered = []
+            return
+        }
         binWidth = width / CGFloat(count)
         depth = Array(repeating: 0, count: count)
         settling = depth
         limit = depth
-        isOpen = Array(repeating: true, count: count)
-        reshape()
+        drop = depth
+        isCovered = Array(repeating: false, count: count)
+        for bin in 0..<count {
+            let fromEnd = (CGFloat(min(bin, count - 1 - bin)) + 0.5) * binWidth
+            let support: CGFloat
+            if cornerRadius > 0 {
+                let inward = max(0, cornerRadius - fromEnd)
+                drop[bin] = cornerRadius - (cornerRadius * cornerRadius - inward * inward).squareRoot()
+                // Nothing rests on the steep start of the arc; the bank reaches full depth where the edge is flat.
+                support = SeasonalMath.smoothstep((fromEnd - 0.2 * cornerRadius) / (0.9 * cornerRadius))
+            } else {
+                // A quarter circle rather than a ramp: the ends read as rounded shoulders, not as points.
+                let inward = 1 - min(1, fromEnd / Self.taper)
+                support = (1 - inward * inward).squareRoot()
+            }
+            // The hills belong to the edge, so they travel with it.
+            let x = (CGFloat(bin) + 0.5) * binWidth + CGFloat(abs(id) % 97) * 13
+            let hills = 0.5 + 0.24 * sin(x / 17) + 0.17 * sin(x / 8 + 2) + 0.09 * sin(x / 5.3 + 4)
+            limit[bin] = maxDepth * support * (0.42 + 0.58 * hills)
+        }
     }
 
     var isEmpty: Bool { depth.isEmpty }
-
-    var hasOpenBins: Bool { isOpen.contains(true) }
 
     /// Snow in the bank, pt².
     var area: CGFloat { depth.reduce(0, +) * binWidth }
@@ -442,73 +521,30 @@ struct SnowBank {
         return capacity > 0 ? depth.reduce(0, +) / capacity : 0
     }
 
-    /// x of a bin's centre, in the field's coordinates.
+    /// x of a bin's centre, in the screen's coordinates.
     func center(of bin: Int) -> CGFloat {
         originX + (CGFloat(bin) + 0.5) * binWidth
     }
 
-    func matches(originX: CGFloat, baseline: CGFloat, width: CGFloat) -> Bool {
-        abs(self.originX - originX) < 0.5 && abs(self.baseline - baseline) < 0.5 && abs(self.width - width) < 0.5
-    }
-
-    /// Marks the stretches (x ranges in field coordinates) hidden by windows in front. Snow there is gone: it is
-    /// under the other window now.
-    mutating func setCovered(_ ranges: [ClosedRange<CGFloat>]) {
-        var open = Array(repeating: true, count: depth.count)
-        for bin in open.indices {
-            let left = originX + CGFloat(bin) * binWidth
-            open[bin] = !ranges.contains { $0.lowerBound < left + binWidth && $0.upperBound > left }
-        }
-        // Slivers between two windows are not worth a bank.
-        var start = 0
-        while start < open.count {
-            guard open[start] else {
-                start += 1
-                continue
-            }
-            var end = start
-            while end < open.count, open[end] { end += 1 }
-            if CGFloat(end - start) * binWidth < Self.minOpenWidth {
-                for bin in start..<end { open[bin] = false }
-            }
-            start = end
-        }
-        guard open != isOpen else { return }
-        isOpen = open
-        reshape()
-    }
-
-    /// Recomputes the capacity profile: gentle hills, rounded shoulders at both ends of every open stretch.
-    private mutating func reshape() {
-        var start = 0
-        while start < isOpen.count {
-            guard isOpen[start] else {
-                limit[start] = 0
-                depth[start] = 0
-                settling[start] = 0
-                start += 1
-                continue
-            }
-            var end = start
-            while end < isOpen.count, isOpen[end] { end += 1 }
-            for bin in start..<end {
-                let fromEdge = (CGFloat(min(bin - start, end - 1 - bin)) + 0.5) * binWidth
-                // A quarter circle rather than a ramp: the ends read as rounded shoulders, not as points.
-                let inward = 1 - min(1, fromEdge / Self.taper)
-                let edge = (1 - inward * inward).squareRoot()
-                let x = center(of: bin) + baseline * 0.37
-                let hills = 0.5 + 0.24 * sin(x / 17) + 0.17 * sin(x / 8 + 2) + 0.09 * sin(x / 5.3 + 4)
-                limit[bin] = maxDepth * edge * (0.42 + 0.58 * hills)
-                depth[bin] = min(depth[bin], limit[bin])
-            }
-            start = end
-        }
-    }
-
-    /// Whether snow can lie at `x`.
-    func isOpen(at x: CGFloat) -> Bool {
+    private func bin(at x: CGFloat) -> Int? {
         let bin = Int(((x - originX) / binWidth).rounded(.down))
-        return isOpen.indices.contains(bin) && isOpen[bin]
+        return depth.indices.contains(bin) ? bin : nil
+    }
+
+    /// Whether snow can come to rest at `x`: not on a corner's steep part, not out of sight.
+    func isOpen(at x: CGFloat) -> Bool {
+        guard hasHeadroom, let bin = bin(at: x) else { return false }
+        return !isCovered[bin] && limit[bin] > 0.25
+    }
+
+    func isCovered(at x: CGFloat) -> Bool {
+        bin(at: x).map { isCovered[$0] } ?? false
+    }
+
+    /// The y the snow at `x` rests on: the baseline, lower along the corner arcs, higher while the bank is in the
+    /// air. Nil beside the edge.
+    func rest(at x: CGFloat) -> CGFloat? {
+        bin(at: x).map { baseline + drop[$0] - lift }
     }
 
     /// Depth at `x`, interpolated between bin centres; zero outside the edge.
@@ -523,27 +559,41 @@ struct SnowBank {
         return first + (second - first) * fraction
     }
 
+    /// Marks the stretches (x ranges in screen coordinates) where something else is in front of the strip above
+    /// the edge.
+    mutating func setCovered(_ ranges: [ClosedRange<CGFloat>]) {
+        for bin in isCovered.indices {
+            let left = originX + CGFloat(bin) * binWidth
+            isCovered[bin] = ranges.contains { $0.lowerBound < left + binWidth && $0.upperBound > left }
+        }
+    }
+
+    // MARK: Falling and lying snow
+
     /// Adds `area` (pt²) of snow around `x`, spread over eleven bins. Bins with more capacity collect faster, so a
     /// young bank is a row of mounds rather than a ruled line. The snow packs down over the next moments
     /// (`settle`) instead of popping up at once.
     mutating func deposit(area: CGFloat, at x: CGFloat) {
-        guard !depth.isEmpty else { return }
-        let bin = Int(((x - originX) / binWidth).rounded(.down))
+        guard hasHeadroom, let bin = bin(at: x) else { return }
         for offset in -5...5 {
             let target = bin + offset
-            guard depth.indices.contains(target) else { continue }
+            guard depth.indices.contains(target), !isCovered[target] else { continue }
             let exposure = limit[target] / maxDepth
             settling[target] += area * CGFloat(6 - abs(offset)) / 36 / binWidth * exposure * exposure
         }
     }
 
-    /// Moves landed snow into the bank. Whatever does not fit is lost.
+    /// Moves landed snow into the bank; what does not fit is lost. Snow piled above what a place holds packs down.
     mutating func settle(seconds: CGFloat) {
         let share = 1 - exp(-seconds / 0.45)
-        for bin in depth.indices where settling[bin] > 0 {
-            let moved = settling[bin] * share
-            settling[bin] -= moved
-            depth[bin] = min(limit[bin], depth[bin] + moved)
+        let packing = 1 - exp(-seconds / 0.6)
+        for bin in depth.indices {
+            if settling[bin] > 0 {
+                let moved = settling[bin] * share
+                settling[bin] -= moved
+                depth[bin] = max(depth[bin], min(limit[bin], depth[bin] + moved))
+            }
+            if depth[bin] > limit[bin] { depth[bin] -= (depth[bin] - limit[bin]) * packing }
         }
     }
 
@@ -558,6 +608,8 @@ struct SnowBank {
             let difference = depth[index] - depth[index + 1]
             let high = difference > 0 ? index : index + 1
             let low = difference > 0 ? index + 1 : index
+            // Nothing flows across the line where a cover begins: what is out of sight stays as it is.
+            guard isCovered[index] == isCovered[index + 1] else { continue }
             let wanted = max((abs(difference) - Self.maxSlope) / 2, abs(difference) * diffusion)
             let moved = min(wanted, limit[low] - depth[low], depth[high])
             guard moved > 0 else { continue }
@@ -571,6 +623,15 @@ struct SnowBank {
     mutating func melt(seconds: CGFloat, timeConstant: CGFloat) {
         let keep = exp(-seconds / timeConstant)
         for bin in depth.indices { depth[bin] *= keep }
+    }
+
+    /// Melts only what is under a cover; for a cover one can see through.
+    mutating func meltCovered(seconds: CGFloat, timeConstant: CGFloat) {
+        let keep = exp(-seconds / timeConstant)
+        for bin in depth.indices where isCovered[bin] {
+            depth[bin] *= keep
+            settling[bin] = 0
+        }
     }
 
     /// Removes up to `amount` of depth along the stretch between `start` and `end`, fading out over `radius`
@@ -589,30 +650,209 @@ struct SnowBank {
     }
 
     mutating func fill(fraction: CGFloat) {
-        for bin in depth.indices { depth[bin] = limit[bin] * fraction }
+        for bin in depth.indices { depth[bin] = isCovered[bin] ? 0 : limit[bin] * fraction }
+    }
+
+    // MARK: A moving edge
+
+    /// Puts the bank on an edge without any of the physics of getting there.
+    mutating func place(originX x: CGFloat, baseline y: CGFloat) {
+        originX = x
+        baseline = y
+        velocity = .zero
+        edgeVelocity = .zero
+        lift = 0
+        squash = 0
+    }
+
+    /// The edge is now at `x`, `y`, having got there in `elapsed` seconds.
+    mutating func move(originX x: CGFloat, baseline y: CGFloat, elapsed: CGFloat) {
+        let delta = CGVector(dx: x - originX, dy: y - baseline)
+        let seconds = max(elapsed, 1.0 / 240)
+        let distance = hypot(delta.dx, delta.dy)
+        guard distance <= Self.jump, distance / seconds <= Self.jumpSpeed else {
+            velocity = .zero
+            loosen(fraction: 1, kick: 0, settles: true)
+            place(originX: x, baseline: y)
+            return
+        }
+        originX = x
+        baseline = y
+        let follow = 1 - exp(-seconds / Self.velocitySmoothing)
+        edgeVelocity.dx += (delta.dx / seconds - edgeVelocity.dx) * follow
+        edgeVelocity.dy += (delta.dy / seconds - edgeVelocity.dy) * follow
+        guard !depth.isEmpty else { return }
+
+        // Friction pulls the snow's speed towards the edge's with time constant `grip`. Integrating that over the
+        // interval gives how far the snow really travelled; the difference to the edge's travel is how far it
+        // slid along the edge. Using the edge's reported travel, not its smoothed speed, keeps the sum exact.
+        let slip = velocity.dx - edgeVelocity.dx
+        let blend = 1 - exp(-seconds / Self.grip)
+        velocity.dx = edgeVelocity.dx + slip * (1 - blend)
+        slide(by: edgeVelocity.dx * seconds + slip * Self.grip * blend - delta.dx)
+
+        // Fast slipping tears the snow loose. The slip decays within the interval, so sample it.
+        var exposure: CGFloat = 0
+        for sample in 0..<4 {
+            let time = (CGFloat(sample) + 0.5) / 4 * seconds
+            let speed = abs(slip) * exp(-time / Self.grip)
+            exposure += SeasonalMath.smoothstep((speed - Self.slipStart) / (Self.slipFull - Self.slipStart)) * seconds / 4
+        }
+        if exposure > 0 {
+            loosen(
+                fraction: 1 - exp(-Self.breakawayRate * exposure), kick: 40 + 0.15 * min(abs(slip), 700), settles: false
+            )
+        }
+        shiftVertically(by: delta.dy)
+    }
+
+    /// The edge changed its length. The snow stays where it is on the screen; what is no longer above the edge,
+    /// or sits where a corner is now, comes off.
+    mutating func resize(originX x: CGFloat, baseline y: CGFloat, width newWidth: CGFloat, elapsed: CGFloat) {
+        let old = self
+        let rise = y - baseline
+        originX = x
+        baseline = y
+        width = newWidth
+        allocate()
+        velocity.dx = 0
+        edgeVelocity = CGVector(dx: 0, dy: rise / max(elapsed, 1.0 / 240))
+        for bin in depth.indices {
+            depth[bin] = min(old.depth(at: center(of: bin)), limit[bin] * Self.overfill)
+        }
+        for bin in old.depth.indices where old.depth[bin] > 0.01 {
+            let at = old.center(of: bin)
+            let target = self.bin(at: at)
+            let kept = target.map { min(old.depth[bin], limit[$0] * Self.overfill) } ?? 0
+            let lost = old.depth[bin] - kept
+            guard lost > 0.01 else { continue }
+            crumbs.append(Crumb(
+                position: CGPoint(x: at, y: old.baseline + old.drop[bin] - old.lift - kept - lost / 2),
+                velocity: .zero, area: lost * old.binWidth, settles: target == nil
+            ))
+        }
+        shiftVertically(by: rise)
+    }
+
+    private mutating func shiftVertically(by rise: CGFloat) {
+        if rise > 0 {
+            // The edge dropped; the snow is where it was.
+            lift += rise
+        } else if rise < 0 {
+            if lift > 0 {
+                lift = max(0, lift + rise)
+                if lift == 0 { velocity.dy = 0 }
+            }
+            if lift == 0 { squash = max(squash, min(0.35, -edgeVelocity.dy / 2400)) }
+        }
+    }
+
+    /// Moves the snow by `shift` points along its edge.
+    private mutating func slide(by shift: CGFloat) {
+        guard abs(shift) > 0.01 else { return }
+        let count = depth.count
+        let bins = shift / binWidth
+        let whole = Int(bins.rounded(.down))
+        let fraction = bins - CGFloat(whole)
+        var moved = [CGFloat](repeating: 0, count: count)
+        var spilled: CGFloat = 0
+        for bin in 0..<count where depth[bin] > 0 {
+            for (target, share) in [(bin + whole, 1 - fraction), (bin + whole + 1, fraction)] where share > 0 {
+                if target >= 0, target < count {
+                    moved[target] += depth[bin] * share
+                } else {
+                    spilled += depth[bin] * share
+                }
+            }
+        }
+        // What a place cannot hold is pushed on in the direction of the slide, which piles the snow up towards
+        // the trailing end; what reaches the end falls off it.
+        var carry: CGFloat = 0
+        for step in 0..<count {
+            let bin = shift > 0 ? step : count - 1 - step
+            let total = moved[bin] + carry
+            depth[bin] = min(total, limit[bin] * Self.overfill)
+            carry = total - depth[bin]
+        }
+        spilled += carry
+        guard spilled > 0 else { return }
+        crumbs.append(Crumb(
+            position: CGPoint(x: shift > 0 ? originX + width + 2 : originX - 2, y: baseline - lift + 4),
+            velocity: CGVector(dx: velocity.dx, dy: -20), area: spilled * binWidth, settles: false
+        ))
+    }
+
+    /// Turns `fraction` of the bank into crumbs that start with the snow's own velocity and `kick` upwards.
+    private mutating func loosen(fraction: CGFloat, kick: CGFloat, settles: Bool) {
+        guard fraction > 0 else { return }
+        for bin in depth.indices {
+            let column = depth[bin] + settling[bin]
+            let taken = column * fraction
+            guard taken > 0.005 else { continue }
+            crumbs.append(Crumb(
+                position: CGPoint(x: center(of: bin), y: baseline + drop[bin] - lift - column / 2),
+                velocity: CGVector(dx: velocity.dx, dy: velocity.dy - kick), area: taken * binWidth, settles: settles
+            ))
+            depth[bin] -= depth[bin] * fraction
+            settling[bin] -= settling[bin] * fraction
+        }
+    }
+
+    /// The edge is gone: everything comes down.
+    mutating func shedAll() {
+        loosen(fraction: 1, kick: 0, settles: true)
+    }
+
+    mutating func takeCrumbs() -> [Crumb] {
+        defer { crumbs.removeAll(keepingCapacity: true) }
+        return crumbs
+    }
+
+    /// Lets snow in the air fall, pressed snow spring back, and snow without headroom vanish.
+    mutating func advance(seconds: CGFloat) {
+        if lift > 0 {
+            velocity.dy += Self.gravity * seconds
+            lift -= velocity.dy * seconds
+            if lift <= 0 {
+                lift = 0
+                velocity.dy = 0
+            } else if lift > Self.breakHeight {
+                // Too far to land in one piece. The flakes may land on the edge again.
+                loosen(fraction: 1, kick: 0, settles: true)
+                lift = 0
+                velocity.dy = 0
+            }
+        }
+        squash *= exp(-seconds / 0.12)
+        if !hasHeadroom { melt(seconds: seconds, timeConstant: 0.15) }
     }
 }
 
-/// Snow over one screen: falling flakes, a bank on the floor (the top of the Dock area) and banks on the top edges
-/// of the windows it is told about.
+/// Snow over one screen: falling flakes, a bank along the bottom of the screen, and banks on the top edges of the
+/// windows and of the Dock it is told about. The layer that shows it is behind every window, so a window hides
+/// whatever falls or lies behind it.
 struct SnowMotion {
     struct Flake {
         var position: CGPoint
         var velocity: CGVector
         let radius: CGFloat
         let phase: CGFloat
-        /// Lands on the first window edge it meets. The others fall past the windows, in front of them.
+        /// Lands on the first window edge it meets. The others fall on, behind the windows.
         let settles: Bool
         /// Snow (pt²) it carries, when that is not the regular amount for where it lands.
         var snow: CGFloat?
+        /// 1 for a flake from the sky; more for a clump knocked off a bank, which falls rather than drifts.
+        var weight: CGFloat = 1
 
         /// 0 for the smallest (far) flakes, 1 for the biggest (near) ones.
         var nearness: CGFloat { (radius - SnowMotion.minRadius) / (SnowMotion.maxRadius - SnowMotion.minRadius) }
         /// Bigger flakes read as nearer, so they fall faster.
-        var terminalSpeed: CGFloat { 20 + 40 * nearness }
+        var terminalSpeed: CGFloat { (20 + 40 * nearness) * weight }
         var opacity: CGFloat { 0.55 + 0.4 * nearness }
     }
 
+    static let floorID = -1
+    static let dockID = -2
     static let minRadius: CGFloat = 0.8
     static let maxRadius: CGFloat = 2.6
     /// Mean radius of the regular flakes, see `makeFlake`.
@@ -621,11 +861,17 @@ struct SnowMotion {
     static let maxFloorDepth: CGFloat = 12
     static let minLedgeWidth: CGFloat = 60
     static let maxLedges = 24
+    /// Corner radius assumed for every window. The real one is not in the window list: about 16 pt for a plain
+    /// title bar and 26 pt with a toolbar on macOS 26. The layer is behind the window, so assuming too much only
+    /// hides a little snow behind the corner, while assuming too little would leave snow lying on air.
+    static let windowCornerRadius: CGFloat = 26
     static let pointerReach: CGFloat = 46
     static let gravity: CGFloat = 60
     static let maxFrame = 1.0 / 15
     static let maxTravel: CGFloat = 40
     static let maxFlakeSpeed: CGFloat = 190
+    /// Fastest a clump leaves a moving window.
+    static let maxShedSpeed: CGFloat = 900
     /// Flake velocity gained per point of pointer travel at zero distance, 1/s.
     static let pointerGain: CGFloat = 2.2
     static let brushRadius: CGFloat = 12
@@ -642,9 +888,11 @@ struct SnowMotion {
     /// Banks melt this slowly (seconds), so none grows forever and a full one keeps changing.
     static let meltTime: CGFloat = 300
     /// Particles allowed on top of the regular flake count.
-    static let extraFlakes = 60
-    /// Most particles one bank turns into when its window goes away.
-    static let maxShed = 36
+    static let extraFlakes = 240
+    /// Most particles one bank turns into at once; below that, their number follows the bank's volume.
+    static let maxShed = 160
+    /// Banks remembered for windows that left the screen together (another Space, a hidden application).
+    static let maxParked = 48
 
     private(set) var flakes: [Flake] = []
     private(set) var floor = SnowBank()
@@ -654,9 +902,13 @@ struct SnowMotion {
     private(set) var size = CGSize.zero
     /// Bottom of the menu bar; no bank sits above it.
     private(set) var top: CGFloat = 0
+    private var parked: [SnowBank] = []
+    /// The Dock's platter while it carries a bank.
+    private var dockFrame: CGRect?
     private var skyCredit = 0.0
     private var brushCredit: CGFloat = 0
-    private var nextBankID = 0
+    /// Loosened snow too little for a particle of its own.
+    private var dust: CGFloat = 0
 
     static func flakeTarget(for size: CGSize) -> Int {
         min(380, max(60, Int(size.width * size.height / 4000)))
@@ -667,15 +919,24 @@ struct SnowMotion {
         CGFloat(8 * sin(0.21 * time) + 5 * sin(0.63 * time + 1.7) + 2 * sin(1.7 * time + 0.4))
     }
 
-    /// Starts over on a screen of `size` whose menu bar ends at `top` and whose Dock area begins at `floorY`.
-    mutating func reset(size: CGSize, top: CGFloat, floorY: CGFloat) {
+    /// The Dock's platter has a large radius that grows with its size; like the windows', rather too much.
+    static func dockCornerRadius(for frame: CGRect) -> CGFloat {
+        min(36, max(26, 0.42 * min(frame.width, frame.height)))
+    }
+
+    /// Starts over on a screen of `size` whose menu bar ends at `top`.
+    mutating func reset(size: CGSize, top: CGFloat) {
         self = SnowMotion()
         self.size = size
         self.top = top
-        floor = SnowBank(id: 0, originX: 0, baseline: floorY, width: size.width, maxDepth: Self.maxFloorDepth)
+        floor = SnowBank(id: Self.floorID, originX: 0, baseline: size.height, width: size.width, maxDepth: Self.maxFloorDepth)
     }
 
     private var isActive: Bool { !floor.isEmpty && floor.baseline - top >= 60 }
+
+    func ledge(for id: Int) -> SnowBank? {
+        ledges.first { $0.id == id }
+    }
 
     /// Sky flakes spawned per second.
     private var skyRate: Double {
@@ -701,43 +962,109 @@ struct SnowMotion {
         }
     }
 
-    /// Reduce Motion: no flakes, nothing on the windows, the floor at a fixed smooth profile.
-    mutating func settleStatic() {
+    /// The Dock as an edge snow can lie on, when it is on this screen and showing.
+    private func usableDock(_ dock: CGRect?) -> CGRect? {
+        guard let dock, dock.width >= 24, dock.minY < size.height - 8, dock.maxX > 0, dock.minX < size.width else { return nil }
+        return dock
+    }
+
+    /// The floor under a Dock that stands on it holds no snow: the platter is glass, the snow would show through.
+    private func floorCover(for dock: CGRect?) -> [ClosedRange<CGFloat>] {
+        guard let dock, dock.maxY > floor.baseline - 16 else { return [] }
+        return [dock.minX...dock.maxX]
+    }
+
+    private func dockBank(on dock: CGRect) -> SnowBank {
+        SnowBank(
+            id: Self.dockID, originX: dock.minX, baseline: dock.minY, width: dock.width, maxDepth: Self.maxLedgeDepth,
+            cornerRadius: Self.dockCornerRadius(for: dock)
+        )
+    }
+
+    /// Reduce Motion: no flakes, nothing on the windows, the floor and the Dock at a fixed smooth profile.
+    mutating func settleStatic(dock: CGRect? = nil) {
+        guard isActive else { return }
         flakes.removeAll()
         ledges.removeAll()
+        parked.removeAll()
         pointer = nil
+        let dock = usableDock(dock)
+        dockFrame = nil
+        if let dock {
+            var bank = dockBank(on: dock)
+            bank.fill(fraction: 0.8)
+            if !bank.isEmpty { ledges = [bank] }
+        }
+        floor.setCovered(floorCover(for: dock))
         floor.fill(fraction: 0.8)
     }
 
-    /// Tells the snow where the windows are: their frames in this screen's coordinates, front to back. A window
-    /// whose top edge is where it was keeps its bank; stretches hidden by windows in front hold no snow; a bank
-    /// whose edge moved or vanished comes down as falling snow.
-    mutating func setObstacles(_ frames: [CGRect], random: inout some RandomNumberGenerator) {
+    /// Tells the snow where the windows and the Dock's platter are, in this screen's coordinates, `elapsed`
+    /// seconds after it was last told. A window keeps its bank for as long as it keeps its id: the bank moves and
+    /// resizes with it. A bank whose window is gone comes down as falling snow.
+    mutating func setWindows(
+        _ windows: [SeasonalDesktopWindow], dock: CGRect? = nil, elapsed: Double, random: inout some RandomNumberGenerator
+    ) {
         guard isActive else { return }
-        var remaining = ledges
-        var kept: [SnowBank] = []
-        for (index, frame) in frames.enumerated() where kept.count < Self.maxLedges {
-            let y = frame.minY
-            let left = max(0, frame.minX)
-            let right = min(size.width, frame.maxX)
-            guard right - left >= Self.minLedgeWidth, y >= top + Self.maxLedgeDepth + 2, y <= floor.baseline - 24 else { continue }
-            // A window in front hides the edge wherever it spans the edge's height.
-            let covered = frames[..<index].compactMap { front in
-                front.minY <= y + 0.5 && front.maxY > y + 0.5 && front.maxX > left && front.minX < right
-                    ? front.minX...front.maxX : nil
-            }
-            var bank: SnowBank
-            if let match = remaining.firstIndex(where: { $0.matches(originX: left, baseline: y, width: right - left) }) {
-                bank = remaining.remove(at: match)
-            } else {
-                nextBankID += 1
-                bank = SnowBank(id: nextBankID, originX: left, baseline: y, width: right - left, maxDepth: Self.maxLedgeDepth)
-            }
-            bank.setCovered(covered)
-            if bank.hasOpenBins { kept.append(bank) }
+        let seconds = CGFloat(max(0, elapsed))
+        let dock = usableDock(dock)
+        var edges: [(id: Int, frame: CGRect, radius: CGFloat)] = []
+        if let dock { edges.append((Self.dockID, dock, Self.dockCornerRadius(for: dock))) }
+        for window in windows where window.id != Self.dockID && window.id != Self.floorID {
+            edges.append((window.id, window.frame, Self.windowCornerRadius))
         }
-        for bank in remaining { shed(bank, random: &random) }
+
+        var previous: [Int: SnowBank] = [:]
+        for bank in ledges { previous[bank.id] = bank }
+        var kept: [SnowBank] = []
+        var seen = Set<Int>()
+        for edge in edges where kept.count < Self.maxLedges && edge.frame.width >= Self.minLedgeWidth {
+            guard seen.insert(edge.id).inserted else { continue }
+            let frame = edge.frame
+            var bank: SnowBank
+            if let known = previous.removeValue(forKey: edge.id) {
+                bank = known
+                if abs(bank.width - frame.width) > 0.5 {
+                    bank.resize(originX: frame.minX, baseline: frame.minY, width: frame.width, elapsed: seconds)
+                } else {
+                    bank.move(originX: frame.minX, baseline: frame.minY, elapsed: seconds)
+                }
+            } else if let index = parked.firstIndex(where: { $0.id == edge.id && abs($0.width - frame.width) <= 0.5 }) {
+                bank = parked.remove(at: index)
+                bank.place(originX: frame.minX, baseline: frame.minY)
+            } else {
+                bank = SnowBank(
+                    id: edge.id, originX: frame.minX, baseline: frame.minY, width: frame.width,
+                    maxDepth: Self.maxLedgeDepth, cornerRadius: edge.radius
+                )
+            }
+            guard !bank.isEmpty else { continue }
+            bank.hasHeadroom = frame.minY >= top + Self.maxLedgeDepth + 2 && frame.minY <= floor.baseline - 24
+            // The layer is behind every window, so any other window across the strip just above this edge hides
+            // the snow there, whichever of the two is in front.
+            bank.setCovered(edges.compactMap { other in
+                other.id != edge.id && other.frame.minY < frame.minY - 1 && other.frame.maxY > frame.minY - 3
+                    ? other.frame.minX...other.frame.maxX : nil
+            })
+            kept.append(bank)
+        }
         ledges = kept
+        dockFrame = kept.contains { $0.id == Self.dockID } ? dock : nil
+        floor.setCovered(floorCover(for: dock))
+
+        let gone = previous.values.sorted { $0.id < $1.id }
+        if gone.count >= 2 {
+            // Several windows leaving in the same instant were not closed one by one: the Space changed or an
+            // application was hidden. Their snow waits for them instead of raining down on every switch.
+            parked.append(contentsOf: gone)
+            if parked.count > Self.maxParked { parked.removeFirst(parked.count - Self.maxParked) }
+        } else {
+            for var bank in gone {
+                bank.shedAll()
+                release(bank.takeCrumbs(), random: &random)
+            }
+        }
+        releaseCrumbs(random: &random)
     }
 
     mutating func step(seconds: Double, random: inout some RandomNumberGenerator) {
@@ -765,8 +1092,8 @@ struct SnowMotion {
             var flake = flakes[index]
             let before = flake.position.y
             // Linear drag: vertical speed relaxes to the terminal speed, horizontal speed to the wind plus the
-            // flake's own sway. Anything the pointer added decays the same way.
-            flake.velocity.dy += Self.gravity * (1 - flake.velocity.dy / flake.terminalSpeed) * dt
+            // flake's own sway. Anything a pointer or a moving window added decays the same way.
+            flake.velocity.dy += Self.gravity * flake.weight * flake.weight * (1 - flake.velocity.dy / flake.terminalSpeed) * dt
             let sway = (6 + 6 * flake.nearness) * sin(CGFloat(time) * (0.9 + 0.2 * flake.phase) + flake.phase)
             let carried = wind * (0.45 + 0.55 * flake.nearness) + sway
             flake.velocity.dx += (carried - flake.velocity.dx) * min(1, 2.4 * dt)
@@ -776,22 +1103,33 @@ struct SnowMotion {
             if flake.position.x > size.width + margin { flake.position.x -= size.width + 2 * margin }
 
             var landed = false
-            let weight = flake.radius / Self.meanRadius
-            if flake.settles, flake.velocity.dy > 0 {
+            let scale = flake.radius / Self.meanRadius
+            let x = flake.position.x
+            if flake.velocity.dy > 0 {
                 for ledge in ledges.indices {
-                    let baseline = ledges[ledge].baseline
-                    // Only a flake that came from above the edge lands on it; one already in front of the
-                    // window keeps falling.
-                    guard before <= baseline, flake.position.y >= baseline - ledges[ledge].maxDepth,
-                          ledges[ledge].isOpen(at: flake.position.x),
-                          flake.position.y >= baseline - ledges[ledge].depth(at: flake.position.x) else { continue }
-                    ledges[ledge].deposit(area: flake.snow ?? ledgeArea * weight, at: flake.position.x)
-                    landed = true
-                    break
+                    // The Dock's platter is glass: everything lands on it, nothing falls on behind it.
+                    let isDock = ledges[ledge].id == Self.dockID
+                    // Only a flake that came from above the edge lands on it.
+                    guard flake.settles || isDock, let rest = ledges[ledge].rest(at: x), before <= rest else { continue }
+                    if ledges[ledge].isOpen(at: x) {
+                        let surface = rest - ledges[ledge].depth(at: x) * (1 - ledges[ledge].squash)
+                        guard flake.position.y >= surface else { continue }
+                        ledges[ledge].deposit(area: flake.snow ?? ledgeArea * scale, at: x)
+                        landed = true
+                        break
+                    } else if isDock, !ledges[ledge].isCovered(at: x), flake.position.y >= rest {
+                        // On the platter's rounded shoulder, where nothing rests: it slides off out of sight.
+                        landed = true
+                        break
+                    }
                 }
             }
-            if !landed, flake.position.y >= floor.baseline - floor.depth(at: flake.position.x) {
-                floor.deposit(area: flake.snow ?? floorArea * weight, at: flake.position.x)
+            if !landed, let dockFrame, dockFrame.contains(flake.position) {
+                // Drifted in from the side.
+                landed = true
+            }
+            if !landed, flake.position.y >= floor.baseline - floor.depth(at: x) {
+                floor.deposit(area: flake.snow ?? floorArea * scale, at: x)
                 landed = true
             }
             if landed {
@@ -806,11 +1144,19 @@ struct SnowMotion {
         floor.settle(seconds: dt)
         floor.relax(seconds: dt)
         floor.melt(seconds: dt, timeConstant: Self.meltTime)
+        floor.meltCovered(seconds: dt, timeConstant: 0.3)
         for ledge in ledges.indices {
             ledges[ledge].settle(seconds: dt)
             ledges[ledge].relax(seconds: dt)
             ledges[ledge].melt(seconds: dt, timeConstant: Self.meltTime)
+            ledges[ledge].advance(seconds: dt)
         }
+        releaseCrumbs(random: &random)
+    }
+
+    /// Whether any bank is still reacting to a move.
+    var hasBanksInMotion: Bool {
+        ledges.contains { $0.lift > 0 || abs($0.velocity.dx) > 1 || abs($0.edgeVelocity.dx) > 1 || $0.squash > 0.01 }
     }
 
     /// Moves the pointer. Travelling, it blows nearby flakes along and sweeps snow off any bank it passes through;
@@ -838,7 +1184,7 @@ struct SnowMotion {
                     dx: flakes[index].velocity.dx + push.dx * weight,
                     dy: flakes[index].velocity.dy + push.dy * weight
                 ),
-                to: Self.maxFlakeSpeed
+                to: max(Self.maxFlakeSpeed, hypot(flakes[index].velocity.dx, flakes[index].velocity.dy))
             )
         }
 
@@ -850,8 +1196,9 @@ struct SnowMotion {
             throwSnow(area: removed, from: last.x, to: point.x, y: floorTop, velocity: throwing, lift: 30...80, random: &random)
         }
         for ledge in ledges.indices {
-            let surface = ledges[ledge].baseline - ledges[ledge].depth(at: point.x)
-            guard point.y >= surface - 4, point.y <= ledges[ledge].baseline + 4 else { continue }
+            guard let rest = ledges[ledge].rest(at: point.x) else { continue }
+            let surface = rest - ledges[ledge].depth(at: point.x)
+            guard point.y >= surface - 4, point.y <= rest + 4 else { continue }
             let removed = ledges[ledge].brush(from: last.x, to: point.x, radius: Self.brushRadius, amount: amount)
             throwSnow(area: removed, from: last.x, to: point.x, y: surface, velocity: throwing, lift: 20...60, random: &random)
         }
@@ -890,26 +1237,53 @@ struct SnowMotion {
         }
     }
 
-    /// The bank's edge is gone: its snow comes down as a handful of particles instead of hanging in the air.
-    private mutating func shed(_ bank: SnowBank, random: inout some RandomNumberGenerator) {
-        let snowy = bank.depth.indices.filter { bank.depth[$0] > 0.3 }
+    private mutating func releaseCrumbs(random: inout some RandomNumberGenerator) {
+        for ledge in ledges.indices where !ledges[ledge].crumbs.isEmpty {
+            release(ledges[ledge].takeCrumbs(), random: &random)
+        }
+    }
+
+    /// Turns loosened snow into falling particles: as many as its volume asks for, placed where the snow was,
+    /// starting with the velocity the snow had. Together they carry all of it.
+    private mutating func release(_ crumbs: [SnowBank.Crumb], random: inout some RandomNumberGenerator) {
+        let total = crumbs.reduce(0) { $0 + $1.area }
+        guard total > 0 else { return }
         let room = Self.flakeTarget(for: size) + Self.extraFlakes - flakes.count
-        let count = min(Self.maxShed, room, Int(bank.area / Self.sprayArea))
-        guard count > 0, !snowy.isEmpty else { return }
-        for _ in 0..<count {
-            let bin = snowy[Int.random(in: 0..<snowy.count, using: &random)]
+        let count = min(Int((total + dust) / Self.sprayArea), Self.maxShed, room)
+        guard count > 0 else {
+            dust = min(dust + total, Self.sprayArea)
+            return
+        }
+        let share = (total + dust) / CGFloat(count)
+        dust = 0
+        var cursor = 0
+        var passed = crumbs[0].area
+        for index in 0..<count {
+            // Stratified along the bank, so the particles are spread like the snow was.
+            let target = (CGFloat(index) + CGFloat.random(in: 0..<1, using: &random)) / CGFloat(count) * total
+            while passed < target, cursor < crumbs.count - 1 {
+                cursor += 1
+                passed += crumbs[cursor].area
+            }
+            let crumb = crumbs[cursor]
+            let spread = 10 + 0.1 * hypot(crumb.velocity.dx, crumb.velocity.dy)
             flakes.append(Flake(
                 position: CGPoint(
-                    x: bank.center(of: bin) + CGFloat.random(in: -2...2, using: &random),
-                    y: bank.baseline - bank.depth[bin] * CGFloat.random(in: 0...1, using: &random)
+                    x: crumb.position.x + CGFloat.random(in: -2...2, using: &random),
+                    y: crumb.position.y + CGFloat.random(in: -1.5...1.5, using: &random)
                 ),
-                velocity: CGVector(
-                    dx: CGFloat.random(in: -14...14, using: &random), dy: CGFloat.random(in: 0...25, using: &random)
+                velocity: SeasonalMath.clamped(
+                    CGVector(
+                        dx: crumb.velocity.dx + CGFloat.random(in: -spread...spread, using: &random),
+                        dy: crumb.velocity.dy + CGFloat.random(in: -spread...(0.4 * spread), using: &random)
+                    ),
+                    to: Self.maxShedSpeed
                 ),
-                radius: CGFloat.random(in: Self.minRadius...1.9, using: &random),
+                radius: CGFloat.random(in: Self.minRadius...2, using: &random),
                 phase: CGFloat.random(in: 0...(2 * .pi), using: &random),
-                settles: true,
-                snow: bank.area / CGFloat(count)
+                settles: crumb.settles,
+                snow: share,
+                weight: CGFloat.random(in: 2.6...4.2, using: &random)
             ))
         }
     }

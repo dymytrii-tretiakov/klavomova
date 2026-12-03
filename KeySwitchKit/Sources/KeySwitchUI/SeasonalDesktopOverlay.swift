@@ -2,9 +2,21 @@ import AppKit
 import KeySwitchCore
 import QuartzCore
 
+/// A window the snow can lie on: an identity that survives moves and resizes, and a frame.
+public struct SeasonalDesktopWindow: Equatable, Sendable {
+    /// The window server's number for the window, or anything else that stays the same while the window lives.
+    public let id: Int
+    public let frame: CGRect
+
+    public init(id: Int, frame: CGRect) {
+        self.id = id
+        self.frame = frame
+    }
+}
+
 /// The seasonal decoration on the desktop: a string of lights under the menu bar and snow that falls over the
-/// whole screen and settles on other applications' windows and on the Dock's edge. One click-through panel per
-/// screen; nothing exists while no effect is on.
+/// whole screen and settles on other applications' windows, on the Dock and along the bottom of the screen. One
+/// click-through panel per screen, behind every window; nothing exists while no effect is on.
 @MainActor
 public final class SeasonalDesktopOverlay {
     private struct ScreenOverlay {
@@ -13,28 +25,42 @@ public final class SeasonalDesktopOverlay {
         let scene: SeasonalDesktopScene
     }
 
-    private let windowFrames: @MainActor () -> [CGRect]
+    /// Seconds between two looks at the windows while nothing moves, and while a mouse button is held (a drag
+    /// may be about to start). While windows move they are read every frame.
+    private static let idlePoll = 0.25
+    private static let heldPoll = 1.0 / 15
+    private static let dockPoll = 1.0
+
+    private let windows: @MainActor () -> [SeasonalDesktopWindow]
+    private let dock: @MainActor () -> CGRect?
     private var effects: Set<SeasonalEffect> = []
     private var reduceMotion = false
     private var screens: [ScreenOverlay] = []
     private var observers: [(center: NotificationCenter, token: any NSObjectProtocol)] = []
     private var link: CADisplayLink?
     private var lastTimestamp: CFTimeInterval?
-    private var obstacleClock = 0.0
+    private var windowClock = 0.0
+    private var dockClock = 0.0
     private var runsAtFullRate = false
     private var displayIsAsleep = false
 
-    /// - Parameter windowFrames: frames of the other applications' visible windows in global AppKit screen
-    ///   coordinates, front to back. Called about four times a second while snow is falling.
-    public init(windowFrames: @escaping @MainActor () -> [CGRect]) {
-        self.windowFrames = windowFrames
+    /// - Parameters:
+    ///   - windows: the other applications' visible windows, frames in global AppKit screen coordinates. Called
+    ///     about four times a second, and every frame while a window is moving.
+    ///   - dock: the frame of the Dock's platter in global AppKit screen coordinates, nil when unknown or hidden.
+    ///     Called about once a second.
+    public init(
+        windows: @escaping @MainActor () -> [SeasonalDesktopWindow], dock: @escaping @MainActor () -> CGRect? = { nil }
+    ) {
+        self.windows = windows
+        self.dock = dock
     }
 
     isolated deinit {
         tearDown()
     }
 
-    /// Window numbers of the overlay's own panels, so that the host can leave them out of `windowFrames`.
+    /// Window numbers of the overlay's own panels. They are left out of what `windows` returns.
     public var windowNumbers: Set<Int> {
         Set(screens.map(\.panel.windowNumber))
     }
@@ -52,8 +78,7 @@ public final class SeasonalDesktopOverlay {
         if screens.isEmpty {
             rebuild()
         } else {
-            for screen in screens { screen.scene.configure(effects: effects, reduceMotion: reduceMotion) }
-            updateAnimation()
+            configureScenes()
         }
     }
 
@@ -64,12 +89,8 @@ public final class SeasonalDesktopOverlay {
         for screen in NSScreen.screens {
             let frame = screen.frame
             let scene = SeasonalDesktopScene(geometry: SeasonalDesktopScene.Geometry(
-                size: frame.size,
-                barHeight: max(0, frame.maxY - screen.visibleFrame.maxY),
-                floorY: frame.maxY - screen.visibleFrame.minY,
-                scale: screen.backingScaleFactor
+                size: frame.size, barHeight: max(0, frame.maxY - screen.visibleFrame.maxY), scale: screen.backingScaleFactor
             ))
-            scene.configure(effects: effects, reduceMotion: reduceMotion)
 
             let panel = OverlayPanel(
                 contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
@@ -95,8 +116,37 @@ public final class SeasonalDesktopOverlay {
             panel.orderFrontRegardless()
             screens.append(ScreenOverlay(frame: frame, panel: panel, scene: scene))
         }
-        obstacleClock = .infinity
+        configureScenes()
+    }
+
+    private func configureScenes() {
+        for screen in screens { screen.scene.configure(effects: effects, reduceMotion: reduceMotion) }
+        windowClock = .infinity
+        readDock()
         updateAnimation()
+    }
+
+    private func readDock() {
+        dockClock = 0
+        guard effects.contains(.snow) else { return }
+        let frame = dock()
+        for screen in screens { screen.scene.setDock(frame.flatMap { Self.local($0, in: screen.frame) }) }
+    }
+
+    private func readWindows() {
+        // The panels are below the level the host is expected to list, but nothing guarantees it.
+        let own = windowNumbers
+        let all = windows().filter { !own.contains($0.id) }
+        let elapsed = min(windowClock, 1)
+        windowClock = 0
+        for screen in screens {
+            screen.scene.setWindows(
+                all.compactMap { window in
+                    Self.local(window.frame, in: screen.frame).map { SeasonalDesktopWindow(id: window.id, frame: $0) }
+                },
+                elapsed: elapsed
+            )
+        }
     }
 
     private func closePanels() {
@@ -136,8 +186,7 @@ public final class SeasonalDesktopOverlay {
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         guard reduce != reduceMotion else { return }
         reduceMotion = reduce
-        for screen in screens { screen.scene.configure(effects: effects, reduceMotion: reduce) }
-        updateAnimation()
+        configureScenes()
     }
 
     private func setDisplayAsleep(_ asleep: Bool) {
@@ -166,7 +215,8 @@ public final class SeasonalDesktopOverlay {
         lastTimestamp = nil
     }
 
-    /// Falling snow and twinkling lights are fine at 30 fps; only a swinging garland asks for 60.
+    /// Falling snow and twinkling lights are fine at 30 fps; a swinging garland and snow on a window that is being
+    /// moved ask for 60.
     private static func frameRate(full: Bool) -> CAFrameRateRange {
         full ? CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60) : CAFrameRateRange(minimum: 20, maximum: 30, preferred: 30)
     }
@@ -176,27 +226,28 @@ public final class SeasonalDesktopOverlay {
         lastTimestamp = link.targetTimestamp
         guard seconds > 0 else { return }
 
-        obstacleClock += seconds
-        if obstacleClock >= 0.25, effects.contains(.snow) {
-            obstacleClock = 0
-            let frames = windowFrames()
-            for screen in screens {
-                screen.scene.setObstacles(frames.compactMap { Self.local($0, in: screen.frame) })
-            }
-        }
+        dockClock += seconds
+        if dockClock >= Self.dockPoll { readDock() }
+
+        // Snow has to leave a window the moment it is dragged away, so the windows are read every frame while any
+        // of them moves and for a moment after; a held mouse button is the cheapest sign that one is about to.
+        windowClock += seconds
+        let moving = screens.contains { $0.scene.windowsAreMoving }
+        let interval = moving ? 0 : (NSEvent.pressedMouseButtons & 1 != 0 ? Self.heldPoll : Self.idlePoll)
+        if windowClock >= interval - 0.002 { readWindows() }
 
         // The panels ignore the mouse, so the pointer is read rather than tracked.
         let mouse = NSEvent.mouseLocation
-        var swinging = false
+        var full = false
         for screen in screens {
             let inside = screen.frame.insetBy(dx: -1, dy: -1).contains(mouse)
             let pointer = inside ? CGPoint(x: mouse.x - screen.frame.minX, y: screen.frame.maxY - mouse.y) : nil
             screen.scene.advance(by: seconds, pointer: pointer)
-            swinging = swinging || screen.scene.wantsFullFrameRate
+            full = full || screen.scene.wantsFullFrameRate
         }
-        if swinging != runsAtFullRate {
-            runsAtFullRate = swinging
-            link.preferredFrameRateRange = Self.frameRate(full: swinging)
+        if full != runsAtFullRate {
+            runsAtFullRate = full
+            link.preferredFrameRateRange = Self.frameRate(full: full)
         }
     }
 
@@ -236,8 +287,6 @@ final class SeasonalDesktopScene {
         var size: CGSize
         /// Height of the menu bar: the garland's hooks sit on its lower edge.
         var barHeight: CGFloat
-        /// Top of the Dock area, measured from the top of the screen.
-        var floorY: CGFloat
         var scale: CGFloat
     }
 
@@ -247,6 +296,8 @@ final class SeasonalDesktopScene {
         let rim = CAShapeLayer()
         let body = CAShapeLayer()
         var drawn: [CGFloat] = []
+        var drawnWidth: CGFloat = 0
+        var drawnSquash: CGFloat = 0
     }
 
     private struct BulbLayers {
@@ -279,6 +330,10 @@ final class SeasonalDesktopScene {
     private var snowClock = 0.0
     private var garlandWasAwake = false
     private var lastPointer: CGPoint?
+    private var windowFrames: [Int: CGRect] = [:]
+    private var dock: CGRect?
+    /// Seconds for which the windows still count as moving after the last change.
+    private var motionHold = 0.0
 
     init(geometry: Geometry, seed: UInt64? = nil) {
         self.geometry = geometry
@@ -307,20 +362,27 @@ final class SeasonalDesktopScene {
         hooks.contentsScale = geometry.scale
     }
 
-    /// A swinging garland is the only thing that needs more than 30 frames a second.
-    var wantsFullFrameRate: Bool { garland.isAwake }
+    /// True while a window moved or resized a moment ago: the windows are worth reading every frame.
+    var windowsAreMoving: Bool { motionHold > 0 }
+
+    /// A swinging garland and snow on a moving window are the only things that need more than 30 frames a second.
+    var wantsFullFrameRate: Bool { garland.isAwake || snowIsBusy }
+
+    private var snowIsBusy: Bool { effects.contains(.snow) && (windowsAreMoving || snow.hasBanksInMotion) }
 
     func configure(effects: Set<SeasonalEffect>, reduceMotion: Bool) {
         self.effects = effects
         self.reduceMotion = reduceMotion
         lastPointer = nil
         snowClock = 0
+        motionHold = 0
+        windowFrames = [:]
         garland.resize(width: effects.contains(.garland) ? geometry.size.width : 0)
         snow = SnowMotion()
         if effects.contains(.snow) {
-            snow.reset(size: geometry.size, top: geometry.barHeight, floorY: geometry.floorY)
+            snow.reset(size: geometry.size, top: geometry.barHeight)
             if reduceMotion {
-                snow.settleStatic()
+                snow.settleStatic(dock: dock)
             } else {
                 snow.prewarm(random: &random)
             }
@@ -333,16 +395,44 @@ final class SeasonalDesktopScene {
         }
     }
 
-    /// Window frames in this screen's top-left-origin coordinates, front to back.
-    func setObstacles(_ frames: [CGRect]) {
+    /// The Dock's platter in this screen's top-left-origin coordinates; nil when it is elsewhere, hidden or
+    /// unknown. Snow then lies along the bottom of the screen only.
+    func setDock(_ frame: CGRect?) {
+        guard frame != dock else { return }
+        dock = frame
+        guard effects.contains(.snow) else { return }
+        if reduceMotion {
+            snow.settleStatic(dock: frame)
+            withoutActions { syncBanks() }
+        } else {
+            // Picked up with the next look at the windows, as one more edge that moved.
+            motionHold = 0.5
+        }
+    }
+
+    /// The windows on this screen, frames in its top-left-origin coordinates, `elapsed` seconds after the last
+    /// call.
+    func setWindows(_ windows: [SeasonalDesktopWindow], elapsed: Double) {
+        let frames = Dictionary(windows.map { ($0.id, $0.frame) }, uniquingKeysWith: { first, _ in first })
+        if frames != windowFrames {
+            windowFrames = frames
+            motionHold = 0.5
+        }
         guard effects.contains(.snow), !reduceMotion else { return }
-        snow.setObstacles(frames, random: &random)
+        snow.setWindows(windows, dock: dock, elapsed: elapsed, random: &random)
+        // The banks follow their windows at once, not at the snow's next step.
+        withoutActions { syncBanks() }
     }
 
     /// Steps the simulation and moves the layers. `pointer` is in top-left-origin coordinates, nil when the
     /// pointer is on another screen.
     func advance(by seconds: Double, pointer: CGPoint?) {
         guard !reduceMotion, !effects.isEmpty, seconds > 0 else { return }
+        motionHold = max(0, motionHold - seconds)
+        // Over a window the user is working in that window; the decoration behind it stays out of it.
+        let pointer = pointer.flatMap { point in
+            dock?.contains(point) == true || windowFrames.values.contains { $0.contains(point) } ? nil : point
+        }
         var velocity = CGVector.zero
         if let pointer, let lastPointer {
             velocity = CGVector(dx: (pointer.x - lastPointer.x) / seconds, dy: (pointer.y - lastPointer.y) / seconds)
@@ -363,7 +453,8 @@ final class SeasonalDesktopScene {
                 snow.movePointer(to: pointer, velocity: velocity, random: &random)
                 snowClock += seconds
                 // Snow is slow; stepping and moving it at 30 fps halves its cost while the garland swings at 60.
-                if snowClock >= 1.0 / 30 - 0.002 {
+                // Snow shaken by a moving window is not slow.
+                if snowIsBusy || snowClock >= 1.0 / 30 - 0.002 {
                     snow.step(seconds: snowClock, random: &random)
                     snowClock = 0
                     syncFlakes()
@@ -511,11 +602,16 @@ final class SeasonalDesktopScene {
         for bank in banks {
             alive.insert(bank.id)
             let layers = bankLayers[bank.id] ?? makeBankLayers(id: bank.id)
+            // The paths are in the bank's own coordinates, so following a window is one position change.
+            layers.host.position = flipped(bank.originX, bank.baseline - bank.lift)
             // Shape layers re-rasterise when their path changes, so skip changes too small to see.
-            let changed = layers.drawn.count != bank.depth.count
+            let changed = layers.drawn.count != bank.depth.count || abs(layers.drawnWidth - bank.width) > 0.01
+                || abs(layers.drawnSquash - bank.squash) > 0.02
                 || zip(layers.drawn, bank.depth).contains { abs($0 - $1) > 0.07 }
             guard changed else { continue }
             layers.drawn = bank.depth
+            layers.drawnWidth = bank.width
+            layers.drawnSquash = bank.squash
             layers.outline.path = silhouette(of: bank, inset: -0.7)
             layers.rim.path = silhouette(of: bank, inset: 0)
             layers.body.path = silhouette(of: bank, inset: 1.1)
@@ -543,19 +639,40 @@ final class SeasonalDesktopScene {
         return layers
     }
 
-    /// The bank as one closed outline. `inset` lowers the surface (positive) or raises it (negative); the change
-    /// fades out as the snow thins, so nested fills vanish where there is no snow.
+    /// The bank as one closed outline in its own coordinates: x from the edge's left end, y up from its flat
+    /// part. `inset` lowers the surface (positive) or raises it (negative); the change fades out as the snow
+    /// thins, so nested fills vanish where there is no snow.
     private func silhouette(of bank: SnowBank, inset: CGFloat) -> CGPath {
-        var points = [flipped(bank.originX, bank.baseline)]
+        let radius = bank.cornerRadius
+        let keep = 1 - bank.squash
+        var surface = [CGPoint(x: 0, y: -radius)]
+        var edge = surface
         for (bin, depth) in bank.depth.enumerated() {
-            let shifted = inset > 0 ? max(0, depth - inset) : depth - inset * min(1, depth / 0.6)
-            points.append(flipped(bank.center(of: bin), bank.baseline - shifted))
+            let packed = depth * keep
+            let shifted = inset > 0 ? max(0, packed - inset) : packed - inset * min(1, packed / 0.6)
+            let x = (CGFloat(bin) + 0.5) * bank.binWidth
+            surface.append(CGPoint(x: x, y: shifted - bank.drop[bin]))
+            edge.append(CGPoint(x: x, y: -bank.drop[bin]))
         }
-        points.append(flipped(bank.originX + bank.width, bank.baseline))
+        surface.append(CGPoint(x: bank.width, y: -radius))
+        edge.append(CGPoint(x: bank.width, y: -radius))
         // Bin centres are control points and the midpoints between them are on the curve, which keeps the
-        // outline smooth and never above the tallest bin.
+        // outline smooth, never above the tallest bin and, along a corner, never outside the arc.
         let path = CGMutablePath()
-        path.move(to: points[0])
+        path.move(to: surface[0])
+        Self.addSmoothLine(through: surface, to: path)
+        guard radius > 0 else {
+            path.closeSubpath()
+            return path
+        }
+        // Back along the edge itself, corner arcs included. The Dock's platter is glass: a fill that went on
+        // below its edge would show through it.
+        Self.addSmoothLine(through: edge.reversed(), to: path)
+        path.closeSubpath()
+        return path
+    }
+
+    private static func addSmoothLine(through points: [CGPoint], to path: CGMutablePath) {
         for index in 1..<(points.count - 1) {
             let next = points[index + 1]
             path.addQuadCurve(
@@ -563,8 +680,6 @@ final class SeasonalDesktopScene {
             )
         }
         path.addLine(to: points[points.count - 1])
-        path.closeSubpath()
-        return path
     }
 }
 
