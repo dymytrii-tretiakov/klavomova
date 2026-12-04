@@ -400,6 +400,8 @@ private final class KeyboardEventTap: NSObject {
             if let port { CGEvent.tapEnable(tap: port, enable: true) }
             return
         }
+        // A replacement typed by LayoutFlip itself is neither new input nor a word to check.
+        if MacSyntheticTyping.isOwn(event) { return }
         if type == .leftMouseDown, suggestionOwnsClick(event.location) { return }
         let flags = event.flags
         let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
@@ -516,6 +518,9 @@ private final class KeyboardEventTap: NSObject {
                 }
                 if let key, key.keyCode == kVK_Space {
                     ReplacementTrace.step("space field=\(field != nil) mode=\(key.correctionMode)", observation)
+                    if field == nil, key.correctionMode != .disabled {
+                        ReplacementTrace.event("no field: \(focus.describeFocus(expectedPID: key.frontmostPID))")
+                    }
                 }
                 guard let word = processor.takeWord(observation, field: field), !Task.isCancelled else { continue }
                 let candidate = word.candidate
@@ -542,7 +547,11 @@ private final class KeyboardEventTap: NSObject {
                     } ?? false,
                     mode: key.correctionMode
                 )
-                ReplacementTrace.step("decision \(decision.action) delivery \(correction)", observation)
+                ReplacementTrace.step(
+                    "decision \(decision.action) delivery \(correction) letters=\(candidate.typed.count) "
+                        + "language=\(word.language)",
+                    observation
+                )
                 guard correction != .none, !(await exceptions.contains(decision.exception)),
                       revision.isCurrent(observation.sequence) else {
                     if correction != .none { ReplacementTrace.skip("exception or newer input", observation) }
@@ -573,10 +582,21 @@ private final class KeyboardEventTap: NSObject {
 
                 let target = context.target
                 let id = UUID()
+                let wordBounds = editor.bounds(for: target.wordRange)
+                let rangeCaret = editor.bounds(for: target.caret)
+                    ?? editor.bounds(for: NSRange(location: target.caret.location - 1, length: 1))
+                let markerCaret = rangeCaret == nil ? editor.caretBoundsFromTextMarkers() : nil
+                // Without any text bounds the suggestion sits above the field rather than not showing at all.
+                let fieldFrame = wordBounds == nil && rangeCaret == nil && markerCaret == nil ? editor.frame() : nil
                 let model = MacLayoutSuggestion(
-                    id: id, candidate: candidate, wordBounds: editor.bounds(for: target.wordRange),
-                    caretBounds: editor.bounds(for: target.caret)
-                        ?? editor.bounds(for: NSRange(location: target.caret.location - 1, length: 1))
+                    id: id, candidate: candidate, wordBounds: wordBounds,
+                    caretBounds: rangeCaret ?? markerCaret ?? fieldFrame
+                )
+                let source = if wordBounds != nil || rangeCaret != nil { "range" }
+                    else if markerCaret != nil { "textMarker" } else if fieldFrame != nil { "field" } else { "none" }
+                ReplacementTrace.step(
+                    "suggestion bounds=\(source) word=\(wordBounds != nil) caret=\(model.caretBounds.map { "\($0)" } ?? "nil")",
+                    observation
                 )
                 let shown = await delivery.show(model, sequence: observation.sequence, revision: revision)
                 guard shown else { continue }
@@ -710,7 +730,8 @@ private final class KeyboardEventTap: NSObject {
         }
         let result = replacement.attempt(
             in: editor, matching: context.target, isCurrent: isCurrent,
-            isContextIntact: { context.matchesText(in: editor) }, waitForEditor: waitForEditor
+            isContextIntact: { context.matchesText(in: editor) }, waitForEditor: waitForEditor,
+            trace: { ReplacementTrace.skip($0, observation, detail: "waits=\(editorWaits)") }
         )
         ReplacementTrace.step(
             "attempt \(result) current=\(sameInput()) inTime=\(ContinuousClock.now < deadline) waits=\(editorWaits)",
@@ -797,6 +818,9 @@ struct KeyboardInputProcessor {
 
     private mutating func process(_ key: KeyboardObservation.Key, field: AXUIElement) -> Word? {
         if focusedField.map({ CFEqual($0, field) }) != true || (waitingForSourceChange && layout == key.layout) {
+            if focusedField != nil, focusedField.map({ CFEqual($0, field) }) != true {
+                ReplacementTrace.event("field changed, word reset")
+            }
             reset()
         } else if layout != key.layout {
             resetForSourceChange()
@@ -808,6 +832,7 @@ struct KeyboardInputProcessor {
         switch Int(key.keyCode) {
         case kVK_Space where !key.flags.contains(.maskShift):
             guard let candidate = buffer.finishWord() else {
+                ReplacementTrace.event("space with no word")
                 detector.resetContext()
                 return nil
             }
@@ -850,6 +875,23 @@ struct KeyboardFocus {
         AXUIElementSetMessagingTimeout(systemWide, 0.05)
     }
 
+    /// Diagnostics only: the focused element's process match, role and subrole, never its text.
+    func describeFocus(expectedPID: pid_t) -> String {
+        var value: CFTypeRef?
+        let result = AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &value)
+        guard result == .success, let value, CFGetTypeID(value) == AXUIElementGetTypeID() else {
+            return "focus error \(result.rawValue)"
+        }
+        let element = unsafeDowncast(value, to: AXUIElement.self)
+        var pid: pid_t = 0
+        _ = AXUIElementGetPid(element, &pid)
+        var role: CFTypeRef?
+        var subrole: CFTypeRef?
+        _ = AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
+        _ = AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &subrole)
+        return "samePID=\(pid == expectedPID) role=\(role as? String ?? "nil") subrole=\(subrole as? String ?? "nil")"
+    }
+
     func textField(in expectedPID: pid_t) -> AXUIElement? {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &value) == .success,
@@ -866,13 +908,8 @@ struct KeyboardFocus {
             return nil
         }
 
-        if role == kAXComboBoxRole {
-            var expanded: CFTypeRef?
-            if AXUIElementCopyAttributeValue(field, kAXExpandedAttribute as CFString, &expanded) == .success,
-               expanded as? Bool == true {
-                return nil
-            }
-        }
+        // An expanded combo box is still edited: search fields keep their suggestion list open while typing, and
+        // command or mention menus are guarded by token protection (slash commands, mentions), not by this state.
 
         var subrole: CFTypeRef?
         switch AXUIElementCopyAttributeValue(field, kAXSubroleAttribute as CFString, &subrole) {
