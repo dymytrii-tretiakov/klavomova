@@ -59,7 +59,56 @@ struct MacLayoutTextEditor: LayoutTextEditing {
         var value: CFTypeRef?
         guard AXUIElementCopyParameterizedAttributeValue(
             field, kAXBoundsForRangeParameterizedAttribute as CFString, parameter, &value
-        ) == .success, let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+        ) == .success else { return nil }
+        return decodeRect(value)
+    }
+
+    /// The caret's screen bounds through Chromium's text marker attributes, for Electron and Chrome fields that
+    /// answer `kAXBoundsForRangeParameterizedAttribute` with nothing. Falls back to the character before the caret
+    /// when the collapsed caret range has no height.
+    func caretBoundsFromTextMarkers() -> CGRect? {
+        var selected: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(field, "AXSelectedTextMarkerRange" as CFString, &selected) == .success,
+              let selected else { return nil }
+        if let rect = markerBounds(selected) { return rect }
+        guard let start = parameterized("AXStartTextMarkerForTextMarkerRange", selected),
+              let previous = parameterized("AXPreviousTextMarkerForTextMarker", start),
+              let range = parameterized(
+                  "AXTextMarkerRangeForUnorderedTextMarkers", [previous, start] as CFArray
+              ) else { return nil }
+        return markerBounds(range)
+    }
+
+    /// The field's own screen frame, the last resort for placing a suggestion when no text bounds are available.
+    func frame() -> CGRect? {
+        var position: CFTypeRef?
+        var size: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(field, kAXPositionAttribute as CFString, &position) == .success,
+              AXUIElementCopyAttributeValue(field, kAXSizeAttribute as CFString, &size) == .success,
+              let position, let size, CFGetTypeID(position) == AXValueGetTypeID(),
+              CFGetTypeID(size) == AXValueGetTypeID() else { return nil }
+        var origin = CGPoint.zero
+        var extent = CGSize.zero
+        guard AXValueGetValue(unsafeDowncast(position, to: AXValue.self), .cgPoint, &origin),
+              AXValueGetValue(unsafeDowncast(size, to: AXValue.self), .cgSize, &extent),
+              origin.x.isFinite, origin.y.isFinite, extent.width > 0, extent.height > 0,
+              extent.width.isFinite, extent.height.isFinite else { return nil }
+        return CGRect(origin: origin, size: extent)
+    }
+
+    private func markerBounds(_ range: CFTypeRef) -> CGRect? {
+        decodeRect(parameterized("AXBoundsForTextMarkerRange", range))
+    }
+
+    private func parameterized(_ attribute: String, _ parameter: CFTypeRef) -> CFTypeRef? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(field, attribute as CFString, parameter, &value) == .success
+        else { return nil }
+        return value
+    }
+
+    private func decodeRect(_ value: CFTypeRef?) -> CGRect? {
+        guard let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
         let bounds = unsafeDowncast(value, to: AXValue.self)
         var rect = CGRect.zero
         guard AXValueGetType(bounds) == .cgRect, AXValueGetValue(bounds, .cgRect, &rect),

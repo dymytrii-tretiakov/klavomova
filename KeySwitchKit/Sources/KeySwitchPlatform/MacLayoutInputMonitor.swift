@@ -582,13 +582,20 @@ private final class KeyboardEventTap: NSObject {
 
                 let target = context.target
                 let id = UUID()
+                let wordBounds = editor.bounds(for: target.wordRange)
+                let rangeCaret = editor.bounds(for: target.caret)
+                    ?? editor.bounds(for: NSRange(location: target.caret.location - 1, length: 1))
+                let markerCaret = rangeCaret == nil ? editor.caretBoundsFromTextMarkers() : nil
+                // Without any text bounds the suggestion sits above the field rather than not showing at all.
+                let fieldFrame = wordBounds == nil && rangeCaret == nil && markerCaret == nil ? editor.frame() : nil
                 let model = MacLayoutSuggestion(
-                    id: id, candidate: candidate, wordBounds: editor.bounds(for: target.wordRange),
-                    caretBounds: editor.bounds(for: target.caret)
-                        ?? editor.bounds(for: NSRange(location: target.caret.location - 1, length: 1))
+                    id: id, candidate: candidate, wordBounds: wordBounds,
+                    caretBounds: rangeCaret ?? markerCaret ?? fieldFrame
                 )
+                let source = if wordBounds != nil || rangeCaret != nil { "range" }
+                    else if markerCaret != nil { "textMarker" } else if fieldFrame != nil { "field" } else { "none" }
                 ReplacementTrace.step(
-                    "suggestion word=\(model.wordBounds.map { "\($0)" } ?? "nil") caret=\(model.caretBounds.map { "\($0)" } ?? "nil")",
+                    "suggestion bounds=\(source) word=\(wordBounds != nil) caret=\(model.caretBounds.map { "\($0)" } ?? "nil")",
                     observation
                 )
                 let shown = await delivery.show(model, sequence: observation.sequence, revision: revision)
