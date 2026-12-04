@@ -17,6 +17,23 @@ swift test --package-path KeySwitchKit
 
 The app target wires together three local Swift package modules. `KeySwitchCore` contains domain rules and interfaces, `KeySwitchPlatform` integrates with macOS, and `KeySwitchUI` contains the SwiftUI views.
 
+## Download
+
+Download the latest `LayoutFlip-<version>.dmg` from [GitHub Releases](https://github.com/dymytrii-tretiakov/layoutflip/releases), open it and drag LayoutFlip to Applications. The app is signed with Developer ID and notarized by Apple. It is not on the Mac App Store, because the App Sandbox blocks the Accessibility access LayoutFlip needs.
+
+## Release
+
+Releases ship as notarized disk images on GitHub Releases. One-time setup on the release Mac:
+
+1. A local `Developer ID Application` certificate for team `4WYV4L7JJ8` in the login keychain (`security find-identity -v -p codesigning` lists it). If Xcode refuses to create it, make a CSR in Keychain Access and create the certificate at developer.apple.com.
+2. A notarytool keychain profile: `xcrun notarytool store-credentials layoutflip-notary --apple-id <Apple ID> --team-id 4WYV4L7JJ8`, with an app-specific password.
+
+To cut a release:
+
+1. Bump `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `Configuration/Base.xcconfig` and merge to `main`.
+2. From a clean checkout of `main`, run `scripts/release.sh`. It archives, exports with Developer ID, notarizes and staples the app and the disk image, verifies both with `stapler` and `spctl`, and writes `build/release/LayoutFlip-<version>.dmg` plus a SHA-256 file.
+3. Publish: `gh release create v<version> build/release/LayoutFlip-<version>.dmg build/release/LayoutFlip-<version>.dmg.sha256 --title "LayoutFlip <version>" --notes-file <notes>`.
+
 ## Privacy and license
 
 - Privacy & License: [English](https://dymytrii-tretiakov.github.io/layoutflip/), [українською](https://dymytrii-tretiakov.github.io/layoutflip/uk/)
